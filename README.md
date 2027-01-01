@@ -221,6 +221,15 @@ Accounts and saved work use [Supabase](https://supabase.com/). To use your own p
 
 Supabase's built-in email only reaches members of your Supabase team. Set up custom SMTP before other students sign up.
 
+### Daily Limits
+
+Each day a student who is logged in gets 50 AI requests and a guest gets 10. Change the numbers at the top of `api/_limits.js`. To switch limits on:
+
+1. Run `supabase/limits.sql` in the Supabase SQL Editor.
+2. Add your Supabase secret key (`sb_secret_...`) in Vercel as `SUPABASE_SECRET_KEY`, mark it sensitive, and redeploy.
+
+Without that key the app runs with no limits. API responses carry an `X-StudyMate-Limit` header: the requests left, `-1` at the limit, `off` without the key, or `error` if Supabase could not be reached.
+
 ## Deployment with Vercel
 
 StudyMate AI runs on Vercel as a static page with two serverless functions in `api/`.

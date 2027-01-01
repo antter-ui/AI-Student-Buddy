@@ -140,7 +140,10 @@ async function postJSON(url, body) {
     try {
         response = await fetch(url, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+                "Content-Type": "application/json",
+                ...await accountHeaders()
+            },
             body: JSON.stringify(body)
         });
     } catch (error) {
@@ -151,13 +154,22 @@ async function postJSON(url, body) {
     const data = await response.json().catch(() => null);
 
     if (!response.ok || !data) {
-        throw new Error(
+        const error = new Error(
             data?.error?.message ||
             `The server had a problem (${response.status}). Please try again.`
         );
+        error.isDailyLimit = data?.error?.code === "daily_limit";
+        throw error;
     }
 
     return data;
+}
+
+// Reaching the daily limit isn't a fault, so it isn't worded like one
+function explainError(error) {
+    return error.isDailyLimit
+        ? error.message
+        : "Something went wrong: " + error.message;
 }
 
 // Sends a conversation to the AI and returns its answer as text.
@@ -593,7 +605,7 @@ async function sendMessage() {
 
         console.error("Chat error:", error);
         setBuddyThinking(false);
-        showStatus(aiMessage, "Something went wrong: " + error.message);
+        showStatus(aiMessage, explainError(error));
 
         // Give the question back so it can be sent again
         if (promptInput.value === "") {
@@ -966,7 +978,7 @@ ${notesForAI()}`
             );
 
             setBuddyThinking(false);
-        showStatus(aiMessage, "Something went wrong: " + error.message);
+        showStatus(aiMessage, explainError(error));
         }
 
 
@@ -1161,7 +1173,11 @@ ${notesForAI()}`
 
             currentQuiz = [];
             quizFailed = true;
-            showQuizCover("That didn’t work", error.message, "Try again");
+            showQuizCover(
+                error.isDailyLimit ? "That’s it for today" : "That didn’t work",
+                error.message,
+                "Try again"
+            );
         }
 
 
@@ -1754,7 +1770,7 @@ Priority rules:
         );
 
 
-        showPlannerMessage("Something went wrong: " + error.message);
+        showPlannerMessage(explainError(error));
     }
 
 

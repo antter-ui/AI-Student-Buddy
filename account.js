@@ -51,6 +51,24 @@ async function save(task) {
 }
 
 
+// Lets the server tell a logged-in student from a guest
+async function accountHeaders() {
+
+    if (!db || !account) {
+        return {};
+    }
+
+    try {
+        const { data } = await db.auth.getSession();
+        return data.session
+            ? { Authorization: `Bearer ${data.session.access_token}` }
+            : {};
+    } catch (error) {
+        return {};
+    }
+}
+
+
 // ===============================
 // SAVING
 // ===============================

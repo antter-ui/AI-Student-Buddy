@@ -7,8 +7,8 @@ const FRIENDLY = {
     429: "The AI is busy right now. Please wait a minute and try again."
 };
 
-function sendError(res, status, message) {
-    return res.status(status).json({ error: { message } });
+function sendError(res, status, message, code) {
+    return res.status(status).json({ error: { message, code } });
 }
 
 // Sends one request to OpenRouter. Every failure has the same shape:

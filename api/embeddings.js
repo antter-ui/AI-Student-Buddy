@@ -1,4 +1,5 @@
 const { callOpenRouter, sendError } = require("./_openrouter");
+const { withLimit } = require("./_limits");
 
 const MAX_INPUTS = 64;
 
@@ -21,9 +22,9 @@ module.exports = async function handler(req, res) {
         return sendError(res, 400, "The request has no valid text.");
     }
 
-    return callOpenRouter(res, "embeddings", {
+    return withLimit(req, res, "search", () => callOpenRouter(res, "embeddings", {
         model: "openai/text-embedding-3-small",
         input,
         encoding_format: "float"
-    });
+    }));
 };

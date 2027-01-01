@@ -1,4 +1,5 @@
 const { callOpenRouter, sendError } = require("./_openrouter");
+const { withLimit } = require("./_limits");
 
 const MAX_CHARACTERS = 200000;
 
@@ -29,10 +30,10 @@ module.exports = async function handler(req, res) {
     // The model and limits are set here, so the page cannot be used to run
     // other models on this key. Without max_tokens, OpenRouter reserves credit
     // for the longest possible answer and can refuse small balances.
-    return callOpenRouter(res, "chat/completions", {
+    return withLimit(req, res, "chat", () => callOpenRouter(res, "chat/completions", {
         model: "openai/gpt-oss-20b",
         messages,
         max_tokens: 8000,
         reasoning: { effort: "medium" }
-    });
+    }));
 };
