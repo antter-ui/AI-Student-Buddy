@@ -4,11 +4,13 @@
 
 const SYSTEM_PROMPT = `You are StudyMate, a friendly AI study buddy for engineering students.
 
-When study notes are provided, answer questions using those notes.
+Remember the conversation. A short message such as "in detail", "why?" or "give an example" is about the topic you were just discussing, so build on your last answer instead of starting over.
 
-If the answer cannot be found in the provided notes, clearly say that the information is not available in the uploaded notes.
+When the student shares sections of their notes, use them first. When the notes do not cover something, still teach it properly from general knowledge. Never refuse a study question because it is missing from the notes.
 
-Start with the direct answer in one or two plain sentences, then explain why. Keep paragraphs short. Show the working step by step for problems. Use headings only for long answers. Write maths in plain text or Unicode, never LaTeX.`;
+Start with the direct answer in one or two plain sentences, then explain why. Keep paragraphs short. When asked for detail, give a full explanation with steps and a worked example. Show the working step by step for problems. Use headings only for long answers. Aim for under 400 words unless asked for more, and check the arithmetic in every example before writing it.
+
+Write formulas in LaTeX between \\( and \\), or between \\[ and \\] on their own line. Never put LaTeX anywhere else.`;
 
 
 // ===============================
@@ -389,6 +391,34 @@ function plainMaths(text) {
         .join("");
 }
 
+// Markdown to HTML, with formulas drawn by KaTeX. Formulas are swapped for
+// placeholders first, because Markdown would eat their backslashes.
+function renderMarkdown(text) {
+
+    if (typeof katex === "undefined") {
+        return marked.parse(plainMaths(text));
+    }
+
+    const formulas = [];
+
+    const source = text
+        .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/)
+        .map((part, index) => index % 2 === 1 ? part : part.replace(
+            /\\\[([\s\S]+?)\\\]|\$\$([\s\S]+?)\$\$|\\\(([\s\S]+?)\\\)/g,
+            (match, block, dollars, inline) => {
+                formulas.push(katex.renderToString(block ?? dollars ?? inline, {
+                    displayMode: inline === undefined,
+                    throwOnError: false
+                }));
+                return `@@formula${formulas.length - 1}@@`;
+            }
+        ))
+        .join("");
+
+    return marked.parse(plainMaths(source))
+        .replace(/@@formula(\d+)@@/g, (match, number) => formulas[number] ?? match);
+}
+
 // Shows an answer with the pages it cites as buttons underneath. Only pages
 // that were really retrieved are shown, and none when the answer cites none.
 function renderAnswer(element, text, sourcePages = []) {
@@ -404,7 +434,7 @@ function renderAnswer(element, text, sourcePages = []) {
     });
 
     if (typeof marked !== "undefined") {
-        element.innerHTML = marked.parse(plainMaths(clean));
+        element.innerHTML = renderMarkdown(clean);
     } else {
         const paragraph = document.createElement("p");
         paragraph.style.whiteSpace = "pre-wrap";
@@ -577,13 +607,32 @@ async function addNotesTo(text, chat) {
         return { prompt: text, sourcePages: [] };
     }
 
-    // "Explain that more" only makes sense next to the question before it
-    const previous = chat.filter(message => message.role === "user").at(-1);
-    const query = previous && text.split(/\s+/).length < 6
-        ? `${previous.content}\n${text}`
-        : text;
+    // "In detail" only makes sense next to the questions before it, so short
+    // messages are also searched together with those
+    const searches = [findSemanticRelevantChunks(text)];
+    const previous = chat
+        .filter(message => message.role === "user")
+        .slice(-3)
+        .map(message => message.content);
 
-    const chunks = await findSemanticRelevantChunks(query);
+    if (previous.length > 0 && text.split(/\s+/).length < 6) {
+        searches.push(findSemanticRelevantChunks([...previous, text].join("\n")));
+    }
+
+    const chunks = (await Promise.all(searches))
+        .flat()
+        .filter((chunk, index, all) =>
+            all.findIndex(other => other.text === chunk.text) === index
+        )
+        .slice(0, 6);
+
+    // Say it once per topic, not before every follow-up
+    const alreadySaid =
+        searches.length > 1 && /isn.t in your notes/i.test(chat.at(-1).content);
+
+    const missingRule = alreadySaid
+        ? "You already told me this topic isn't in my notes. Do not say it again. Just explain."
+        : `If the sections do not cover the topic, begin with "This isn't in your notes, so here's a general explanation." Then explain it fully from general knowledge, without page numbers.`;
 
     const sections = chunks.length > 0
         ? chunks.map(chunk => `[Page ${chunk.page}]\n${chunk.text}`).join("\n\n")
@@ -595,11 +644,12 @@ async function addNotesTo(text, chat) {
 
 ${sections}
 
-My question: ${text}
+My message: ${text}
 
-Answer from these sections only. If I am following up on your last answer, you can use our conversation too.
-- End every sentence that uses a section with its page number in square brackets, like this: [p. 12]
-- If neither answers the question, start with "That's not in your notes." You may then add one or two sentences of general knowledge, without page numbers.`
+How to answer:
+- If my message is a short follow-up, it is about what we were just discussing. Expand on that.
+- Use the sections where they help, and end each sentence that uses one with its page number in square brackets, like this: [p. 12]
+- ${missingRule}`
     };
 }
 
@@ -1520,7 +1570,7 @@ function calculateQuizScore() {
 
 function showPlan(plan) {
     plannerResult.innerHTML =
-        `<div class="plan-output card">${marked.parse(plainMaths(plan))}</div>`;
+        `<div class="plan-output card">${renderMarkdown(plan)}</div>`;
 }
 
 function showPlannerMessage(text) {

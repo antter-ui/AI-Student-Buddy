@@ -467,6 +467,9 @@ th, td { overflow-wrap: normal; padding: 8px 24px 8px 0; border-bottom: 2px soli
 pre { max-width: 100%; margin: 0; padding: 16px 20px; border-radius: 16px; background: var(--quiet); overflow-x: auto; font-size: 15px; line-height: 1.5; }
 :not(pre) > code { padding: 2px 6px; border-radius: 6px; background: var(--quiet); font-size: .88em; }
 
+.katex-display { max-width: 100%; margin: 4px 0; padding: 4px 0; overflow-x: auto; overflow-y: hidden; text-align: left; }
+.katex-display > .katex { text-align: left; }
+
 /* ---------- Small screens ---------- */
 
 @media (max-width: 1000px) {

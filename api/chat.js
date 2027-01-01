@@ -32,7 +32,7 @@ module.exports = async function handler(req, res) {
     return callOpenRouter(res, "chat/completions", {
         model: "openai/gpt-oss-20b",
         messages,
-        max_tokens: 6000,
-        reasoning: { effort: "low" }
+        max_tokens: 8000,
+        reasoning: { effort: "medium" }
     });
 };
