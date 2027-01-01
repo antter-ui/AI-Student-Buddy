@@ -369,9 +369,28 @@ document.getElementById("nextPageBtn")
     .addEventListener("click", () => showReaderPage(readerPage + 1));
 
 
+// Turns LaTeX that slips through into plain text, leaving code alone:
+// \(O(V \log V)\) becomes O(V log V)
+function plainMaths(text) {
+
+    const symbols = {
+        times: "×", cdot: "·", le: "≤", leq: "≤", ge: "≥", geq: "≥",
+        ne: "≠", neq: "≠", infty: "∞", to: "→", rightarrow: "→"
+    };
+
+    return text
+        .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/)
+        .map((part, index) => index % 2 === 1 ? part : part
+            .replace(/\\[()[\]]/g, "")
+            .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, "($1)/($2)")
+            .replace(/\\(?:text|mathrm|mathbf)\{([^{}]*)\}/g, "$1")
+            .replace(/\\(log|ln|min|max|sin|cos|tan)(?![a-z])/gi, "$1")
+            .replace(/\\([a-z]+)/gi, (match, name) => symbols[name] ?? match))
+        .join("");
+}
+
 // Shows an answer with the pages it cites as buttons underneath. Only pages
-// that were really retrieved are shown. If the model cited none of them, all
-// retrieved pages are listed.
+// that were really retrieved are shown, and none when the answer cites none.
 function renderAnswer(element, text, sourcePages = []) {
 
     const cited = new Set();
@@ -385,7 +404,7 @@ function renderAnswer(element, text, sourcePages = []) {
     });
 
     if (typeof marked !== "undefined") {
-        element.innerHTML = marked.parse(clean);
+        element.innerHTML = marked.parse(plainMaths(clean));
     } else {
         const paragraph = document.createElement("p");
         paragraph.style.whiteSpace = "pre-wrap";
@@ -393,8 +412,7 @@ function renderAnswer(element, text, sourcePages = []) {
         element.replaceChildren(paragraph);
     }
 
-    const citedPages = sourcePages.filter(page => cited.has(page));
-    const pages = citedPages.length > 0 ? citedPages : sourcePages;
+    const pages = sourcePages.filter(page => cited.has(page));
 
     if (pages.length === 0) {
         return;
@@ -513,14 +531,13 @@ async function sendMessage() {
     messages.scrollTop = messages.scrollHeight;
 
     try {
-        const { notes, sourcePages } = await findNotesFor(text, chat);
+        const { prompt, sourcePages } = await addNotesTo(text, chat);
 
-        // The rules, any matching notes, then the recent conversation
+        // The rules, the recent conversation, then the question with its notes
         const answer = await askAI([
             chat[0],
-            ...notes,
             ...chat.slice(1).slice(-20),
-            { role: "user", content: text }
+            { role: "user", content: prompt }
         ]);
 
         chat.push(
@@ -547,15 +564,17 @@ async function sendMessage() {
     }
 }
 
-// Looks up the uploaded notes for a question.
-async function findNotesFor(text, chat) {
+// Looks up the uploaded notes for a question and builds the message to send.
+// The model follows the page and "not in your notes" rules far more reliably
+// when they sit next to the question than in a system message.
+async function addNotesTo(text, chat) {
 
     const isCasual =
         /^(hi|hello|hey|thanks|thank you|thx|good job|okay|ok|great|nice|bye|goodbye)[!. ]*$/i
             .test(text);
 
     if (pdfChunks.length === 0 || isCasual) {
-        return { notes: [], sourcePages: [] };
+        return { prompt: text, sourcePages: [] };
     }
 
     // "Explain that more" only makes sense next to the question before it
@@ -566,31 +585,21 @@ async function findNotesFor(text, chat) {
 
     const chunks = await findSemanticRelevantChunks(query);
 
-    if (chunks.length === 0) {
-        return {
-            sourcePages: [],
-            notes: [{
-                role: "system",
-                content: `Nothing in the student's uploaded notes matches this question.
-If it follows up on the conversation, answer from the conversation.
-Otherwise, clearly say that the answer is not in the uploaded notes.`
-            }]
-        };
-    }
+    const sections = chunks.length > 0
+        ? chunks.map(chunk => `[Page ${chunk.page}]\n${chunk.text}`).join("\n\n")
+        : "(no section matches this question)";
 
     return {
         sourcePages: [...new Set(chunks.map(chunk => chunk.page))].sort((a, b) => a - b),
-        notes: [{
-            role: "system",
-            content: `Use the following sections from the student's uploaded notes to answer.
+        prompt: `Sections from my uploaded notes:
 
-- Do not invent information.
-- If the answer is not in these sections, clearly say that it is not in the uploaded notes.
-- Each section starts with its page number. Cite the page you used at the end of
-  the sentence that relies on it, like this: [p. 12]
+${sections}
 
-${chunks.map(chunk => `[Page ${chunk.page}]\n${chunk.text}`).join("\n\n")}`
-        }]
+My question: ${text}
+
+Answer from these sections only. If I am following up on your last answer, you can use our conversation too.
+- End every sentence that uses a section with its page number in square brackets, like this: [p. 12]
+- If neither answers the question, start with "That's not in your notes." You may then add one or two sentences of general knowledge, without page numbers.`
     };
 }
 
@@ -981,7 +990,7 @@ Create exactly 5 multiple-choice questions based ONLY on the provided study note
 Each question must contain:
 - One question
 - Four options
-- One correct answer
+- One correct answer. The other three must be clearly wrong, so avoid "which is NOT" questions.
 - A short explanation
 
 Return ONLY valid JSON. Write maths in plain text or Unicode, never LaTeX.
@@ -1511,7 +1520,7 @@ function calculateQuizScore() {
 
 function showPlan(plan) {
     plannerResult.innerHTML =
-        `<div class="plan-output card">${marked.parse(plan)}</div>`;
+        `<div class="plan-output card">${marked.parse(plainMaths(plan))}</div>`;
 }
 
 function showPlannerMessage(text) {
@@ -1602,7 +1611,7 @@ Requirements:
 - Give extra revision time before the exam.
 - Include practice/revision sessions.
 - Keep the workload realistic.
-- Use clear headings and bullet points.
+- Use one short heading per day or week, with bullet points under it. No tables.
 - Do not invent topics that were not provided.
 - Start today and use real dates. Never plan study after the exam date.
 - ${daysLeft > 21 ? "The exam is far away, so plan week by week instead of day by day." : "Plan every day."}
