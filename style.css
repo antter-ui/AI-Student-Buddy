@@ -2,6 +2,8 @@
    StudyMate: Buddy
    Big flat colour tiles, one friendly typeface, a page-shaped mascot.
    Each tab owns a colour: Ask is sky, Notes red, Quiz sun, Plan pink.
+   The landing page fills its tiles with the full colour (--tone). The workspace
+   uses a pale wash (neutral in dark mode) for large areas, and full colour only on small things.
    ========================================================================== */
 
 :root {
@@ -16,6 +18,10 @@
     --sky: #8ccbff;
     --sun: #ffd950;
     --pink: #ffbbd8;
+    --red-wash: #fff0ec;
+    --sky-wash: #eaf5ff;
+    --sun-wash: #fff7db;
+    --pink-wash: #fff0f6;
     color-scheme: light;
 }
 
@@ -31,6 +37,10 @@
     --sky: #1c4c75;
     --sun: #7d5200;
     --pink: #7a2e53;
+    --red-wash: #1d1c23;
+    --sky-wash: #1d1c23;
+    --sun-wash: #1d1c23;
+    --pink-wash: #1d1c23;
     color-scheme: dark;
 }
 
@@ -73,10 +83,10 @@ a { color: inherit; }
     padding: 32px;
     border-radius: 32px;
 }
-.red { --tone: var(--red); }
-.sky { --tone: var(--sky); }
-.sun { --tone: var(--sun); }
-.pink { --tone: var(--pink); }
+.red { --tone: var(--red); --wash: var(--red-wash); --pop: #ff6244; }
+.sky { --tone: var(--sky); --wash: var(--sky-wash); --pop: #8ccbff; }
+.sun { --tone: var(--sun); --wash: var(--sun-wash); --pop: #ffd950; }
+.pink { --tone: var(--pink); --wash: var(--pink-wash); --pop: #ffbbd8; }
 .tile.red, .tile.sky, .tile.sun, .tile.pink { background: var(--tone); }
 .tile h2 { font-size: 30px; }
 .push { margin-top: auto; }
@@ -149,8 +159,8 @@ button.pill:hover { background: var(--solid); color: var(--on-solid); }
 .buddy { display: block; aspect-ratio: 260 / 300; }
 .b-limb, .b-smile { fill: none; stroke-width: 10; stroke-linecap: round; }
 .b-limb { stroke: var(--ink); }
-.b-body { fill: #ffffff; }
-.b-fold { fill: #d5d5de; }
+.b-body { fill: var(--buddy, #ffffff); }
+.b-fold { fill: var(--buddy-fold, #d5d5de); }
 .b-eye, .b-think { fill: #1c1b1f; }
 .b-smile { stroke: #1c1b1f; stroke-width: 8; opacity: var(--smile, 1); }
 .b-think { opacity: var(--think, 0); }
@@ -222,6 +232,11 @@ button.pill:hover { background: var(--solid); color: var(--on-solid); }
 .tab.active { font-weight: 800; }
 
 .stage { flex: 1 1 auto; min-height: 0; display: flex; }
+
+/* Calm surfaces: pale washes here, full colour only on small things */
+.workspace .tile { background: var(--wash); }
+.workspace .buddy { --buddy: var(--pop); --buddy-fold: #ffffff; }
+[data-theme="dark"] .workspace { --card: #2b2a33; --quiet: #3b3a45; }
 
 /* Ask */
 .ask { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 20px; }
