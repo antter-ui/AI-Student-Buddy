@@ -1,47 +1,38 @@
+const { callOpenRouter, sendError } = require("./_openrouter");
+
+const MAX_CHARACTERS = 200000;
+
 module.exports = async function handler(req, res) {
+
     if (req.method !== "POST") {
-        return res.status(405).json({
-            error: "Method not allowed"
-        });
+        return sendError(res, 405, "Method not allowed");
     }
 
-    const apiKey = process.env.OPENROUTER_API_KEY;
+    const messages = req.body?.messages;
 
-    console.log("API KEY EXISTS:", !!apiKey);
-    console.log("API KEY LENGTH:", apiKey ? apiKey.length : 0);
-
-    if (!apiKey) {
-        return res.status(500).json({
-            error: "OPENROUTER_API_KEY is missing from Vercel"
-        });
-    }
-
-    try {
-        const response = await fetch(
-            "https://openrouter.ai/api/v1/chat/completions",
-            {
-                method: "POST",
-                headers: {
-                    "Authorization": `Bearer ${apiKey}`,
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify(req.body)
-            }
+    const isValid =
+        Array.isArray(messages) &&
+        messages.length > 0 &&
+        messages.every(message =>
+            ["system", "user", "assistant"].includes(message?.role) &&
+            typeof message.content === "string"
         );
 
-        const data = await response.json();
-
-        console.log("OpenRouter status:", response.status);
-
-        return res.status(response.status).json(data);
-
-    } catch (error) {
-        console.error("Chat API Error:", error);
-
-        return res.status(500).json({
-            error: {
-                message: error.message
-            }
-        });
+    if (!isValid) {
+        return sendError(res, 400, "The request has no valid messages.");
     }
+
+    if (messages.reduce((sum, message) => sum + message.content.length, 0) > MAX_CHARACTERS) {
+        return sendError(res, 413, "That is too much text for one request.");
+    }
+
+    // The model and limits are set here, so the page cannot be used to run
+    // other models on this key. Without max_tokens, OpenRouter reserves credit
+    // for the longest possible answer and can refuse small balances.
+    return callOpenRouter(res, "chat/completions", {
+        model: "openai/gpt-oss-20b",
+        messages,
+        max_tokens: 6000,
+        reasoning: { effort: "low" }
+    });
 };
