@@ -25,6 +25,12 @@ let conversation = [
 ];
 
 
+// Tells account.js that there is new work to save
+function announce(name, detail) {
+    document.dispatchEvent(new CustomEvent(`studymate:${name}`, { detail }));
+}
+
+
 // ===============================
 // GET HTML ELEMENTS
 // ===============================
@@ -421,7 +427,7 @@ function renderMarkdown(text) {
 
 // Shows an answer with the pages it cites as buttons underneath. Only pages
 // that were really retrieved are shown, and none when the answer cites none.
-function renderAnswer(element, text, sourcePages = []) {
+function renderAnswer(element, text, sourcePages = [], id = uploadId) {
 
     const cited = new Set();
 
@@ -450,8 +456,6 @@ function renderAnswer(element, text, sourcePages = []) {
 
     const list = document.createElement("div");
     list.className = "pages";
-
-    const id = uploadId;
 
     pages.forEach(page => {
         const button = document.createElement("button");
@@ -576,6 +580,14 @@ async function sendMessage() {
         );
 
         typeMessage(aiMessage, answer, sourcePages);
+
+        announce("messages", {
+            chat,
+            messages: [
+                { role: "user", content: text },
+                { role: "assistant", content: answer, pages: sourcePages }
+            ]
+        });
 
     } catch (error) {
 
@@ -704,6 +716,34 @@ clearChatButton.addEventListener(
         ];
     }
 );
+
+
+// Puts a saved chat back on screen and carries on from it. Its page buttons
+// belong to a PDF that isn't loaded any more.
+function showSavedChat(savedMessages) {
+
+    const chat = [
+        { role: "system", content: SYSTEM_PROMPT },
+        ...savedMessages.map(({ role, content }) => ({ role, content }))
+    ];
+
+    messages.replaceChildren(...savedMessages.map(({ role, content, pages }) => {
+        const element = document.createElement("div");
+        element.className = role === "user" ? "message user" : "message ai";
+        if (role === "user") {
+            element.textContent = content;
+        } else {
+            renderAnswer(element, content, pages, null);
+        }
+        return element;
+    }));
+
+    conversation = chat;
+    requestAnimationFrame(() => {
+        messages.scrollTop = messages.scrollHeight;
+    });
+    return chat;
+}
 
 
 // ===============================
@@ -1448,6 +1488,7 @@ function showQuestion() {
 
 
                 calculateQuizScore();
+                announce("quiz");
 
             }
         );
@@ -1561,6 +1602,17 @@ function calculateQuizScore() {
         }
     );
 
+}
+
+
+// Shows a finished quiz from the student's saved work
+function showSavedQuiz(questions, answers) {
+    currentQuiz = questions;
+    userAnswers = answers;
+    currentQuestion = 0;
+    quizFailed = false;
+    calculateQuizScore();
+    syncSideTiles();
 }
 
 
@@ -1690,6 +1742,7 @@ Priority rules:
         localStorage.setItem("studymate_plan", plan);
 
         createProgressTracker();
+        announce("plan");
 
     }
 
@@ -1850,6 +1903,7 @@ function createProgressTracker() {
 
 
                     updateProgress();
+                    announce("progress");
 
                 }
             );
@@ -2132,6 +2186,32 @@ document.getElementById("sidePlanBtn").addEventListener("click", () => {
         syncSideTiles();
     });
 });
+
+// Shows a plan from the student's saved work, and fills in its form
+function showSavedPlan(plan) {
+    [[subjectInput, "studymate_course", plan.course],
+     [examDateInput, "studymate_exam", plan.exam_date],
+     [topicsInput, "studymate_topics", plan.topics.join(", ")],
+     [studyHoursInput, "studymate_hours", plan.hours_per_day]].forEach(([input, key, value]) => {
+        input.value = value;
+        localStorage.setItem(key, value);
+    });
+
+    localStorage.setItem("studymate_plan", plan.content);
+    topicProgress = plan.progress;
+    showPlan(plan.content);
+    createProgressTracker();
+    syncSideTiles();
+}
+
+function clearSavedPlan() {
+    ["studymate_plan", "studymate_plan_id", "studyProgress"].forEach(key =>
+        localStorage.removeItem(key));
+    topicProgress = {};
+    progressSection.style.display = "none";
+    showPlannerMessage("Your timetable will appear here.");
+    syncSideTiles();
+}
 
 // Bring back the last plan after a reload
 const savedPlan = localStorage.getItem("studymate_plan");

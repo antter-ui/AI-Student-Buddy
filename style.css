@@ -470,6 +470,37 @@ pre { max-width: 100%; margin: 0; padding: 16px 20px; border-radius: 16px; backg
 .katex-display { max-width: 100%; margin: 4px 0; padding: 4px 0; overflow-x: auto; overflow-y: hidden; text-align: left; }
 .katex-display > .katex { text-align: left; }
 
+/* ---------- Account ---------- */
+
+.bar-end { display: flex; align-items: center; gap: 0 22px; }
+#saveStatus:empty { display: none; }
+#saveStatus { color: var(--soft); font-size: 16px; }
+.account {
+    width: min(480px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    padding: 28px;
+    border: 0;
+    border-radius: 32px;
+    background: var(--card);
+    color: var(--ink);
+    overflow-y: auto;
+}
+.account::backdrop { background: rgb(20 19 23 / .55); }
+.account header, .account footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.account h2 { font-size: 34px; }
+.account h3 { margin: 22px 0 10px; font-size: 21px; }
+.account footer { margin-top: 24px; color: var(--soft); }
+.account footer span { min-width: 0; overflow-wrap: anywhere; }
+.account form { display: flex; flex-direction: column; gap: 16px; margin-top: 10px; }
+.account form .text-btn { align-self: center; min-height: 32px; }
+.account small { color: var(--soft); font-size: 16px; }
+#accountMessage:not(:empty) { margin-top: 14px; padding: 12px 18px; border-radius: 18px; background: #ffd950; color: #1c1b1f; }
+.saved-row { display: flex; align-items: center; gap: 14px; }
+.saved-row .row { flex: 1 1 auto; min-width: 0; border: 0; background: var(--quiet); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.saved-row .row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-row .text-btn { flex: none; min-width: 52px; }
+
 /* ---------- Small screens ---------- */
 
 @media (max-width: 1000px) {
@@ -492,6 +523,8 @@ pre { max-width: 100%; margin: 0; padding: 16px 20px; border-radius: 16px; backg
 
     .workspace { gap: 10px; padding: 10px; }
     .bar { flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 0 4px; }
+    .bar-end { gap: 0 14px; }
+    .bar-end .text-btn { font-size: 17px; }
     .tabs { order: 3; flex: 1 0 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
     .tab { min-height: 44px; padding: 0 4px; }
 

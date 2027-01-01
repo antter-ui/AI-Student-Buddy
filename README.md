@@ -21,6 +21,7 @@ StudyMate AI helps students ask academic questions, upload and search their note
 | Quiz Scoring | Calculate scores and percentages after quiz submission, with retry support. |
 | Study Planner | Generate day-by-day revision schedules from exam dates, topics, priorities, and available study hours. |
 | Progress Tracking | Track topic completion and overall study-plan progress. |
+| Accounts and Saved Work | Sign in to keep chats, quiz results, and plans, and open them on any device. |
 | Theme Support | Switch between dark and light themes. |
 | Responsive Interface | Use the dashboard on desktop, laptop, tablet, and mobile screens. |
 
@@ -36,6 +37,7 @@ StudyMate AI helps students ask academic questions, upload and search their note
 | OpenRouter | AI API gateway [3] |
 | GPT-OSS-20B | Chat, quiz, and study-plan generation |
 | `text-embedding-3-small` | Semantic embedding generation |
+| Supabase | Accounts and Postgres database with Row Level Security |
 | Git and GitHub | Version control and repository hosting |
 | Vercel | Static frontend deployment [4] |
 
@@ -156,6 +158,8 @@ StudyMate-AI/
 ├── index.html       # Main application interface
 ├── style.css        # Themes, layout, responsive styling, and animations
 ├── script.js        # Chat, PDF processing, RAG, quizzes, planning, and progress logic
+├── account.js       # Login and saved chats, quizzes, and plans (Supabase)
+├── supabase/        # Database tables and privacy rules
 ├── api/             # Serverless routes that call OpenRouter
 ├── serve.js         # Local server, including the API routes
 ├── vercel.json      # Function time limit
@@ -207,6 +211,16 @@ The application uses OpenRouter for AI requests. The configured model is respons
 
 The key stays on the server. The browser calls `/api/chat` and `/api/embeddings`, and those routes add the key, choose the model and limit the size of each request.
 
+## Accounts and Database
+
+Accounts and saved work use [Supabase](https://supabase.com/). To use your own project:
+
+1. Run `supabase/schema.sql` in the Supabase SQL Editor. Row Level Security limits each student to their own rows.
+2. Under **Authentication > URL Configuration**, set the Site URL and add every address the app runs on to the Redirect URLs.
+3. Put your Project URL and publishable key at the top of `account.js`. Both are public by design. Never put a secret key there.
+
+Supabase's built-in email only reaches members of your Supabase team. Set up custom SMTP before other students sign up.
+
 ## Deployment with Vercel
 
 StudyMate AI runs on Vercel as a static page with two serverless functions in `api/`.
@@ -222,7 +236,7 @@ Add `OPENROUTER_API_KEY` under **Settings > Environment Variables**, for both Pr
 
 ## Privacy and Data Handling
 
-PDF files are processed in the browser using PDF.js. The application extracts text from uploaded documents and uses relevant retrieved content for AI processing. The basic workflow does not require permanent server-side PDF storage, and embeddings are retained only for the active browser session.
+PDF files are processed in the browser using PDF.js. The application extracts text from uploaded documents and uses relevant retrieved content for AI processing. The basic workflow does not require permanent server-side PDF storage, and embeddings are retained only for the active browser session. For signed-in students, chats, quiz results, and plans are stored in Supabase.
 
 Users should avoid uploading confidential, personal, or sensitive documents to an AI-enabled application unless the application's data-handling and provider policies have been reviewed.
 
@@ -246,7 +260,7 @@ PDF processing is limited to text that PDF.js can extract, so scanned or image-o
 
 ## Future Improvements
 
-Potential improvements include user authentication and rate limiting, cloud storage for notes, a persistent vector database, a more advanced retrieval pipeline, OCR support for scanned PDFs, voice interaction, detailed learning analytics, gamification, multiple PDF collections, saved answers and bookmarks, calendar integration, study reminders, Progressive Web App support, and collaborative study rooms.
+Potential improvements include rate limiting, cloud storage for notes, a persistent vector database, a more advanced retrieval pipeline, OCR support for scanned PDFs, voice interaction, detailed learning analytics, gamification, multiple PDF collections, saved answers and bookmarks, calendar integration, study reminders, Progressive Web App support, and collaborative study rooms.
 
 ## Screenshots
 

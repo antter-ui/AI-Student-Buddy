@@ -51,6 +51,7 @@
                 <a href="#landingQuiz">Quizzes</a>
                 <a href="#landingPlan">Planner</a>
                 <button type="button" class="text-btn" data-theme-toggle>Dark mode</button>
+                <button type="button" class="text-btn" data-account>Log in</button>
                 <button type="button" id="openWorkspaceBtn" class="text-btn underlined">Open workspace</button>
             </nav>
         </header>
@@ -106,7 +107,11 @@
                 <button type="button" id="plannerNav" class="tab pink">Plan</button>
             </nav>
 
-            <button type="button" class="text-btn" data-theme-toggle>Dark mode</button>
+            <div class="bar-end">
+                <span id="saveStatus" role="status"></span>
+                <button type="button" class="text-btn" data-account>Log in</button>
+                <button type="button" class="text-btn" data-theme-toggle>Dark mode</button>
+            </div>
         </header>
 
         <main class="stage">
@@ -239,10 +244,53 @@
         </main>
     </div>
 
+    <!-- =========================
+         ACCOUNT: log in, or saved work
+    ========================== -->
+    <dialog id="accountDialog" class="account" aria-labelledby="accountTitle">
+        <header>
+            <h2 id="accountTitle">Log in</h2>
+            <button type="button" id="accountClose" class="text-btn">Close</button>
+        </header>
+
+        <p id="accountMessage" role="status"></p>
+
+        <form id="accountForm">
+            <p>Keep your chats, quizzes and plans, and open them on any device.</p>
+            <div class="field">
+                <label for="accountEmail">Email</label>
+                <input type="email" id="accountEmail" autocomplete="email" required>
+            </div>
+            <div class="field">
+                <label for="accountPassword">Password</label>
+                <input type="password" id="accountPassword" required>
+                <small id="passwordHint">At least 8 characters.</small>
+            </div>
+            <button type="submit" id="accountSubmit" class="btn btn-solid">Log in</button>
+            <button type="button" id="accountSwitch" class="text-btn underlined">New here? Make an account</button>
+            <button type="button" id="accountForgot" class="text-btn underlined">Forgot your password?</button>
+        </form>
+
+        <div id="accountWork" hidden>
+            <h3>Chats</h3>
+            <ul id="savedChats" class="rows"></ul>
+            <h3>Quizzes</h3>
+            <ul id="savedQuizzes" class="rows"></ul>
+            <h3>Plans</h3>
+            <ul id="savedPlans" class="rows"></ul>
+            <footer>
+                <span id="accountWho"></span>
+                <button type="button" id="logOutBtn" class="text-btn underlined">Log out</button>
+            </footer>
+        </div>
+    </dialog>
+
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script>
     <script src="script.js"></script>
+    <script src="account.js"></script>
 
 </body>
 
