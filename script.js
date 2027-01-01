@@ -2,17 +2,13 @@
 // ASSISTANT INSTRUCTIONS
 // ===============================
 
-const SYSTEM_PROMPT = `You are a helpful AI study assistant for engineering students.
+const SYSTEM_PROMPT = `You are StudyMate, a friendly AI study buddy for engineering students.
 
 When study notes are provided, answer questions using those notes.
 
 If the answer cannot be found in the provided notes, clearly say that the information is not available in the uploaded notes.
 
-Lay out academic answers as worked solutions. Start every step with a level-2 Markdown heading:
-- For problems to solve: ## Given, ## Find, ## Solution, ## Answer
-- For concepts and explanations: ## Idea, ## Explanation, ## Example, ## Answer
-Skip a step when it adds nothing. Keep ## Answer to one or two short sentences.
-For greetings and small talk, reply in plain text without headings.`;
+Start with the direct answer in one or two plain sentences, then explain why. Keep paragraphs short. Show the working step by step for problems. Use headings only for long answers.`;
 
 
 // ===============================
@@ -537,8 +533,14 @@ const queryWords = query
 
 
 // ===============================
-// WORKED-SOLUTION LAYOUT
+// ANSWER LAYOUT
 // ===============================
+
+function escapeHTML(value) {
+    const holder = document.createElement("span");
+    holder.textContent = value ?? "";
+    return holder.innerHTML;
+}
 
 // Opens the Notes tab at one page of the uploaded PDF.
 function openSourcePage(pageNumber) {
@@ -559,108 +561,62 @@ function openSourcePage(pageNumber) {
     pdfPreview.closest(".extract").scrollIntoView({ block: "start" });
 }
 
-function createStep(pages) {
-
-    const step = document.createElement("div");
-    step.className = "step";
-
-    const margin = document.createElement("div");
-    margin.className = "step-margin";
-
-    pages.forEach(page => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "page-ref";
-        button.textContent = `p. ${page}`;
-        button.setAttribute("aria-label", `Open page ${page} of your notes`);
-        button.addEventListener("click", () => openSourcePage(page));
-        margin.appendChild(button);
-    });
-
-    const body = document.createElement("div");
-    body.className = "step-body";
-
-    step.append(margin, body);
-
-    return { step, margin, body };
-}
-
-// Splits an answer at its headings. Each step becomes a ruled row with the
-// pages it cites in the margin. Only pages that were really retrieved are
-// shown; any the model left uncited go beside the first step.
+// Shows an answer with the pages it cites as buttons underneath. Only pages
+// that were really retrieved are shown. If the model cited none of them, all
+// retrieved pages are listed.
 function renderAnswer(element, text, sourcePages = []) {
 
-    element.replaceChildren();
-
-    if (typeof marked === "undefined") {
-        const { step, body } = createStep(sourcePages);
-        const paragraph = document.createElement("p");
-        paragraph.style.whiteSpace = "pre-wrap";
-        paragraph.textContent = text;
-        body.appendChild(paragraph);
-        element.appendChild(step);
-        return;
-    }
-
-    const sections = [];
-
-    marked.lexer(text).forEach(token => {
-        if (token.type === "heading" && token.depth <= 3) {
-            sections.push({ title: token.text, raw: "" });
-        } else if (sections.length > 0) {
-            sections[sections.length - 1].raw += token.raw;
-        } else if (token.raw.trim() !== "") {
-            sections.push({ title: "", raw: token.raw });
-        }
-    });
+    const cited = new Set();
 
     // "[p. 4]", "[p. 4, 7]" and "[Page 4]" all count as citations
     const citation = /\s*\[(?:pp?\.?|pages?)\s*(\d+(?:\s*(?:,|and|&)\s*(?:pp?\.?\s*)?\d+)*)\]/gi;
 
-    sections.forEach(section => {
-        const cited = new Set();
-        const collect = (match, numbers) => {
-            numbers.match(/\d+/g).forEach(number => cited.add(Number(number)));
-            return "";
-        };
-        section.title = section.title.replace(citation, collect).trim();
-        section.raw = section.raw.replace(citation, collect);
-        section.pages = sourcePages.filter(page => cited.has(page));
+    const clean = text.replace(citation, (match, numbers) => {
+        numbers.match(/\d+/g).forEach(number => cited.add(Number(number)));
+        return "";
     });
 
-    if (sections.length > 0) {
-        const citedAnywhere = new Set(sections.flatMap(section => section.pages));
-        sections[0].pages = sourcePages.filter(
-            page => sections[0].pages.includes(page) || !citedAnywhere.has(page)
-        );
+    if (typeof marked !== "undefined") {
+        element.innerHTML = marked.parse(clean);
+    } else {
+        const paragraph = document.createElement("p");
+        paragraph.style.whiteSpace = "pre-wrap";
+        paragraph.textContent = clean;
+        element.replaceChildren(paragraph);
     }
 
-    sections.forEach(section => {
-        const { step, margin, body } = createStep(section.pages);
+    const citedPages = sourcePages.filter(page => cited.has(page));
+    const pages = citedPages.length > 0 ? citedPages : sourcePages;
 
-        if (/^(final )?answer\W*$/i.test(section.title)) {
-            margin.prepend("Answer");
-            const box = document.createElement("div");
-            box.className = "answer-box";
-            box.innerHTML = marked.parse(section.raw);
-            body.appendChild(box);
-        } else {
-            body.innerHTML =
-                (section.title ? marked.parse(`### ${section.title}`) : "") +
-                marked.parse(section.raw);
-        }
+    if (pages.length === 0) {
+        return;
+    }
 
-        element.appendChild(step);
+    const list = document.createElement("div");
+    list.className = "pages";
+
+    pages.forEach(page => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "pill page-ref";
+        button.textContent = `Page ${page}`;
+        button.addEventListener("click", () => openSourcePage(page));
+        list.appendChild(button);
     });
+
+    element.appendChild(list);
 }
 
 // One plain line, for progress and errors.
 function showStatus(element, text) {
-    const { step, body } = createStep([]);
     const paragraph = document.createElement("p");
     paragraph.textContent = text;
-    body.appendChild(paragraph);
-    element.replaceChildren(step);
+    element.replaceChildren(paragraph);
+}
+
+function setBuddyThinking(isThinking) {
+    document.getElementById("chatBuddy")
+        .classList.toggle("thinking", isThinking);
 }
 
 
@@ -669,6 +625,8 @@ function showStatus(element, text) {
 // ===============================
 
 function typeMessage(element, text, sourcePages = []) {
+
+    setBuddyThinking(false);
 
     const finish = () => renderAnswer(element, text, sourcePages);
 
@@ -759,7 +717,8 @@ async function sendMessage() {
     aiMessage.className =
         "message ai";
 
-    showStatus(aiMessage, "Working it out...");
+    showStatus(aiMessage, "Let me think...");
+    setBuddyThinking(true);
 
     messages.appendChild(
         aiMessage
@@ -871,8 +830,8 @@ IMPORTANT:
 - Do not invent information.
 - If the answer cannot be found in these retrieved sections,
   clearly say that the information is not available in the uploaded notes.
-- Each section below starts with its page number. Cite the page a step relies on
-  at the end of that step's heading, like this: ## Solution [p. 12]
+- Each section below starts with its page number. Cite the page you used at the
+  end of the sentence that relies on it, like this: [p. 12]
 
 Retrieved study notes:
 
@@ -994,7 +953,8 @@ in the uploaded notes.
             error
         );
 
-        showStatus(aiMessage, "Error: " + error.message);
+        setBuddyThinking(false);
+        showStatus(aiMessage, "Something went wrong: " + error.message);
     }
 }
 
@@ -1070,7 +1030,7 @@ pdfUpload.addEventListener(
                 "No file selected";
 
             pdfPreview.innerText =
-                "Your extracted notes will appear here.";
+                "The text from your PDF will appear here.";
 
             pdfText = "";
             pdfChunks = [];
@@ -1239,9 +1199,7 @@ pdfChunks =
                 "========== END PDF TEXT =========="
             );
 
-            const docContextStat = document.getElementById("docContextStat");
             const extractedStats = document.getElementById("extractedStats");
-            if (docContextStat) docContextStat.textContent = `${file.name}, ${pdfPages.length} pages`;
             if (extractedStats) extractedStats.textContent = `${pdfText.length.toLocaleString()} chars (${pdfText.split(/\s+/).filter(Boolean).length} words)`;
 
         }
@@ -1264,9 +1222,7 @@ pdfChunks =
             pdfPreview.innerText =
                 "Something went wrong while reading the PDF.";
 
-            const docContextStat = document.getElementById("docContextStat");
             const extractedStats = document.getElementById("extractedStats");
-            if (docContextStat) docContextStat.textContent = "No PDF yet";
             if (extractedStats) extractedStats.textContent = `0 characters`;
         }
 
@@ -1324,6 +1280,7 @@ summarizeBtn.addEventListener(
             "message ai";
 
         showStatus(aiMessage, "Reading your notes...");
+        setBuddyThinking(true);
 
         messages.appendChild(
             aiMessage
@@ -1436,7 +1393,8 @@ ${pdfText}`
                 error
             );
 
-            showStatus(aiMessage, "Error: " + error.message);
+            setBuddyThinking(false);
+        showStatus(aiMessage, "Something went wrong: " + error.message);
         }
 
 
@@ -1462,6 +1420,7 @@ let currentQuiz = [];
 let currentQuestion = 0;
 
 let userAnswers = [];
+let quizFinished = false;
 
 
 // ===============================
@@ -1642,6 +1601,8 @@ ${pdfText}`
             currentQuestion =
                 0;
 
+            quizFinished = false;
+
             userAnswers =
                 new Array(
                     currentQuiz.length
@@ -1710,7 +1671,7 @@ function showQuestion() {
             </h3>
 
             <p>
-                ${question.question}
+                ${escapeHTML(question.question)}
             </p>
 
 
@@ -1729,8 +1690,7 @@ function showQuestion() {
                         data-option="${index}"
                     >
 
-                        ${String.fromCharCode(65 + index)}.
-                        ${option}
+                        ${escapeHTML(option)}
 
                     </button>
 
@@ -1769,7 +1729,7 @@ function showQuestion() {
                             <button
                                 type="button"
                                 id="nextBtn"
-                                class="btn"
+                                class="btn btn-solid"
                             >
                                 Next
                             </button>
@@ -1779,7 +1739,7 @@ function showQuestion() {
                             <button
                                 type="button"
                                 id="submitQuizBtn"
-                                class="btn"
+                                class="btn btn-solid"
                             >
                                 Submit quiz
                             </button>
@@ -1953,6 +1913,8 @@ function showQuestion() {
 
 function calculateQuizScore() {
 
+    quizFinished = true;
+
     let score = 0;
 
 
@@ -1981,25 +1943,35 @@ function calculateQuizScore() {
 
         <div class="quiz-result">
 
-            <h2>
-                Marked
-            </h2>
+            <div class="score">
+                <svg class="buddy" aria-hidden="true"><use href="#buddy"/></svg>
+                <div>
+                    <h1>${score} out of ${currentQuiz.length}</h1>
+                    <p>${
+                        percentage === 100
+                            ? "Full marks. You know this one."
+                            : percentage >= 60
+                                ? "Good work. Here’s what to go over."
+                                : "Worth another read. Here’s what to go over."
+                    }</p>
+                    <button type="button" id="retryQuizBtn" class="btn btn-solid">Try again</button>
+                </div>
+            </div>
 
-            <p class="mark">
-                ${score} / ${currentQuiz.length}
-            </p>
-
-            <p>
-                Score: ${percentage}%
-            </p>
-
-            <button
-                type="button"
-                id="retryQuizBtn"
-                class="btn"
-            >
-                Try again
-            </button>
+            <ol class="review">
+                ${currentQuiz.map((question, index) => {
+                    const isRight = userAnswers[index] === question.answer;
+                    return `
+                        <li class="card">
+                            <p class="verdict">${isRight ? "Correct" : "Not quite"}</p>
+                            <h2>${escapeHTML(question.question)}</h2>
+                            ${isRight ? "" : `<p>You chose: ${escapeHTML(question.options[userAnswers[index]])}</p>`}
+                            <p><strong>Answer: ${escapeHTML(question.options[question.answer])}</strong></p>
+                            <p>${escapeHTML(question.explanation)}</p>
+                        </li>
+                    `;
+                }).join("")}
+            </ol>
 
         </div>
 
@@ -2021,6 +1993,7 @@ function calculateQuizScore() {
         function () {
 
             currentQuestion = 0;
+            quizFinished = false;
 
             userAnswers =
                 new Array(
@@ -2076,7 +2049,7 @@ async function generateStudyPlan() {
         true;
 
     generatePlanBtn.textContent =
-        "Generating plan...";
+        "Making your plan...";
 
 
     plannerResult.innerHTML = `
@@ -2185,7 +2158,7 @@ Priority rules:
 
 
         plannerResult.innerHTML = `
-            <div class="plan-output">
+            <div class="plan-output card">
                 ${marked.parse(plan)}
             </div>
         `;
@@ -2204,7 +2177,7 @@ Priority rules:
 
 
         plannerResult.innerHTML = `
-            <div class="plan-output">
+            <div class="plan-output card">
                 <strong>Error:</strong>
                 ${error.message}
             </div>
@@ -2218,7 +2191,7 @@ Priority rules:
             false;
 
         generatePlanBtn.textContent =
-            "Generate study plan";
+            "Make my plan";
     }
 
 }
@@ -2435,18 +2408,6 @@ function updateProgress() {
     }
 
 
-    const fieldProgress =
-        document.getElementById(
-            "fieldProgress"
-        );
-
-    if (fieldProgress) {
-
-        fieldProgress.textContent =
-            `${average}%`;
-    }
-
-
     if (overallProgressBar) {
 
         overallProgressBar.style.width =
@@ -2471,6 +2432,8 @@ const quizSection = document.getElementById("quizSection");
 const plannerSection = document.getElementById("plannerSection");
 
 function showSection(section, activeButton) {
+    syncSideTiles();
+
     [chatSection, notesSection, quizSection, plannerSection].forEach(item => {
         item.hidden = item !== section;
     });
@@ -2506,8 +2469,8 @@ plannerNav.addEventListener("click", () => {
     showSection(plannerSection, plannerNav);
 });
 
-// Show Chat by default
-showSection(chatSection, chatNav);
+// Show Chat by default, once everything below is set up
+queueMicrotask(() => showSection(chatSection, chatNav));
 
 // ===============================
 // THEME SWITCHER
@@ -2531,7 +2494,7 @@ themeToggles.forEach(button => {
                 : "dark";
         applyTheme(next);
         try {
-            localStorage.setItem("studymate_pad_theme", next);
+            localStorage.setItem("studymate_theme_mode", next);
         } catch (e) {}
     });
 });
@@ -2564,28 +2527,98 @@ document.getElementById("openLandingBtn").addEventListener("click", () => {
 });
 
 // ===============================
-// TITLE BLOCK (course and exam come from the planner)
+// SIDE TILES (quiz status, exam countdown, topics)
 // ===============================
-function syncTitleBlock() {
-    document.getElementById("fieldCourse").textContent =
-        subjectInput.value.trim() || "Not set";
+const sideQuizBtn = document.getElementById("sideQuizBtn");
 
-    // Noon keeps the date from shifting a day in any time zone
-    document.getElementById("fieldExam").textContent =
-        examDateInput.value
-            ? new Date(`${examDateInput.value}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })
-            : "Not set";
+function syncSideTiles() {
+
+    // Quiz
+    const quizText = document.getElementById("sideQuizText");
+
+    if (currentQuiz.length === 0) {
+        quizText.textContent = pdfText.trim() === ""
+            ? "Add a PDF and I’ll write you five questions."
+            : "I’ve read your notes. Ready for five questions?";
+        sideQuizBtn.textContent = pdfText.trim() === "" ? "Add a PDF" : "Quiz me";
+    } else if (quizFinished) {
+        const score = currentQuiz.filter(
+            (question, index) => userAnswers[index] === question.answer
+        ).length;
+        quizText.textContent = `Last quiz: ${score} out of ${currentQuiz.length}.`;
+        sideQuizBtn.textContent = "See results";
+    } else {
+        quizText.textContent = currentQuiz[currentQuestion].question;
+        sideQuizBtn.textContent = `Answer question ${currentQuestion + 1} of ${currentQuiz.length}`;
+    }
+
+    // Plan. Noon keeps the date from shifting a day in any time zone.
+    const title = document.getElementById("sidePlanTitle");
+    const today = new Date();
+    today.setHours(12, 0, 0, 0);
+    const days = examDateInput.value
+        ? Math.round((new Date(`${examDateInput.value}T12:00`) - today) / 86400000)
+        : null;
+
+    if (days === null) {
+        title.textContent = "When’s the exam?";
+    } else if (days > 1) {
+        title.textContent = `${days} days to go`;
+    } else if (days === 1) {
+        title.textContent = "Exam tomorrow";
+    } else if (days === 0) {
+        title.textContent = "Exam today. Good luck!";
+    } else {
+        title.textContent = "Exam done. What’s next?";
+    }
+
+    const statuses = { 0: "To do", 50: "Started", 100: "Done" };
+    const topics = Object.entries(topicProgress)
+        .sort(([, a], [, b]) => (a === 100) - (b === 100) || b - a)
+        .slice(0, 3);
+
+    document.getElementById("sidePlanTopics").replaceChildren(
+        ...topics.map(([topic, value]) => {
+            const row = document.createElement("li");
+            row.className = value === 50 ? "row on" : "row";
+            const name = document.createElement("span");
+            name.textContent = topic;
+            const status = document.createElement("span");
+            status.textContent = statuses[value] || "To do";
+            row.append(name, status);
+            return row;
+        })
+    );
+
+    document.getElementById("sidePlanText").hidden = topics.length > 0;
+
+    document.getElementById("sidePlanBtn").textContent =
+        topics.length > 0 ? "Open my plan" : "Make a plan";
 }
+
+sideQuizBtn.addEventListener("click", () => {
+    if (currentQuiz.length > 0) {
+        showSection(quizSection, quizNav);
+    } else if (pdfText.trim() === "") {
+        showSection(notesSection, notesNav);
+    } else {
+        quizBtn.click();
+    }
+});
+
+document.getElementById("sidePlanBtn").addEventListener("click", () => {
+    showSection(plannerSection, plannerNav);
+});
 
 [[subjectInput, "studymate_course"], [examDateInput, "studymate_exam"]].forEach(([input, key]) => {
     input.value = localStorage.getItem(key) || "";
     input.addEventListener("input", () => {
         localStorage.setItem(key, input.value);
-        syncTitleBlock();
+        syncSideTiles();
     });
 });
 
-syncTitleBlock();
+syncSideTiles();
 updateProgress();
 
 // ===============================

@@ -4,12 +4,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>StudyMate: worked answers from your own notes</title>
-    <meta name="description" content="Upload your lecture PDFs and get worked answers with the page beside each step, practice quizzes, and a day-by-day exam plan.">
+    <title>StudyMate: your notes just got a brain</title>
+    <meta name="description" content="Drop in a lecture PDF. Ask it questions, let it quiz you, and get a plan for exam day.">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Saira+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400..900&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="style.css">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
@@ -17,7 +17,7 @@
     <!-- Apply the saved theme before first paint -->
     <script>
         try {
-            if (localStorage.getItem("studymate_pad_theme") === "dark") {
+            if (localStorage.getItem("studymate_theme_mode") === "dark") {
                 document.documentElement.setAttribute("data-theme", "dark");
             }
         } catch (e) {}
@@ -26,103 +26,68 @@
 
 <body>
 
+    <!-- Buddy, the page-shaped mascot. Mood is set with data-mood on the svg. -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <symbol id="buddy" viewBox="0 0 260 300">
+            <path class="b-limb" d="M88 252V290M172 252V290M34 168L8 196M226 168L252 132"/>
+            <path class="b-body" d="M58 12H164L226 74V232Q226 256 202 256H58Q34 256 34 232V36Q34 12 58 12Z"/>
+            <path class="b-fold" d="M164 12L226 74H184Q164 74 164 54Z"/>
+            <circle class="b-eye" cx="103" cy="132" r="11"/>
+            <circle class="b-eye" cx="167" cy="132" r="11"/>
+            <path class="b-smile" d="M108 176Q134 204 160 176"/>
+            <circle class="b-think" cx="134" cy="184" r="10"/>
+        </symbol>
+    </svg>
+
     <!-- =========================
          LANDING PAGE
     ========================== -->
-    <div id="landingPage" class="landing pad-grid">
-        <div class="landing-sheet">
+    <div id="landingPage" class="landing">
 
-            <header class="landing-nav">
-                <span class="brand">StudyMate</span>
-                <nav aria-label="Main">
-                    <a href="#landingQuiz">Quizzes</a>
-                    <a href="#landingPlan">Planner</a>
-                    <button type="button" class="text-btn" data-theme-toggle>Dark mode</button>
-                    <button type="button" id="openWorkspaceBtn" class="text-btn strong">Open workspace</button>
-                </nav>
-            </header>
+        <header class="landing-nav">
+            <span class="brand">StudyMate</span>
+            <nav aria-label="Main">
+                <a href="#landingQuiz">Quizzes</a>
+                <a href="#landingPlan">Planner</a>
+                <button type="button" class="text-btn" data-theme-toggle>Dark mode</button>
+                <button type="button" id="openWorkspaceBtn" class="text-btn underlined">Open workspace</button>
+            </nav>
+        </header>
 
-            <main>
-                <section class="landing-hero">
-                    <div class="hero-copy">
-                        <h1>Shows its working. Cites your notes.</h1>
-                        <div>
-                            <p>Upload lecture PDFs and get answers laid out the way you’d hand them in: given, find, solution, with the page beside each step.</p>
-                            <button type="button" id="landingUploadBtn" class="btn btn-primary btn-large">Upload a PDF</button>
-                        </div>
-                    </div>
+        <main>
+            <section class="hero tile red">
+                <div class="hero-copy">
+                    <h1>Your notes just got a brain.</h1>
+                    <p>Drop in a lecture PDF. Ask it questions, let it quiz you, and get a plan for exam day.</p>
+                    <button type="button" id="landingUploadBtn" class="btn btn-solid btn-large">Upload a PDF</button>
+                </div>
+                <svg class="buddy hero-buddy" role="img" aria-label="Buddy, a smiling page of notes"><use href="#buddy"/></svg>
+            </section>
 
-                    <div class="hero-sheet pad-grid" role="group" aria-label="Example answer">
-                        <div class="step">
-                            <div class="step-margin">p. 41</div>
-                            <div class="step-body">
-                                <p><strong>Given.</strong> Weighted graph, source A</p>
-                                <svg class="graph" viewBox="0 0 420 220" role="img" aria-label="Weighted graph. The shortest path from A to D runs A, C, B, D with total cost 8.">
-                                    <g class="edge">
-                                        <line x1="40" y1="110" x2="210" y2="40"/>
-                                        <line x1="210" y1="180" x2="380" y2="110"/>
-                                    </g>
-                                    <g class="edge hot">
-                                        <line x1="40" y1="110" x2="210" y2="180"/>
-                                        <line x1="210" y1="180" x2="210" y2="40"/>
-                                        <line x1="210" y1="40" x2="380" y2="110"/>
-                                    </g>
-                                    <g class="vertex">
-                                        <circle cx="40" cy="110" r="21"/><circle cx="210" cy="40" r="21"/>
-                                        <circle cx="210" cy="180" r="21"/><circle cx="380" cy="110" r="21"/>
-                                    </g>
-                                    <g class="label">
-                                        <text x="40" y="116">A</text><text x="210" y="46">B</text>
-                                        <text x="210" y="186">C</text><text x="380" y="116">D</text>
-                                        <text x="112" y="60">4</text><text x="306" y="170">8</text>
-                                        <g class="hot">
-                                            <text x="112" y="170">1</text><text x="230" y="116">2</text><text x="308" y="60">5</text>
-                                        </g>
-                                    </g>
-                                </svg>
-                            </div>
-                        </div>
-                        <div class="step">
-                            <div class="step-margin">p. 42</div>
-                            <div class="step-body"><p><strong>Find.</strong> Cheapest path from A to D</p></div>
-                        </div>
-                        <div class="step">
-                            <div class="step-margin">p. 42</div>
-                            <div class="step-body">
-                                <p><strong>Solution.</strong> Settle the nearest vertex each time</p>
-                                <table>
-                                    <thead><tr><th scope="col">Settle</th><th scope="col">B</th><th scope="col">C</th><th scope="col">D</th></tr></thead>
-                                    <tbody>
-                                        <tr><td>A</td><td>4</td><td>1</td><td>∞</td></tr>
-                                        <tr><td>C</td><td>3</td><td>1</td><td>9</td></tr>
-                                        <tr><td>B</td><td>3</td><td>1</td><td>8</td></tr>
-                                    </tbody>
-                                </table>
-                                <div class="answer-box"><p>A, C, B, D. Cost 8</p></div>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <section class="landing-features">
-                    <div id="landingQuiz">
-                        <h2>Then it checks yours</h2>
-                        <p>Five multiple-choice questions from the PDF you uploaded, marked as soon as you submit.</p>
-                        <p class="mark" aria-label="Example score: 4 out of 5">4 / 5</p>
-                    </div>
-                    <div id="landingPlan">
-                        <h2>And schedules the rest</h2>
-                        <p>Exam date, topics and hours go in. A day-by-day revision timetable comes out, and you track each topic as you go.</p>
-                        <svg class="timeline" viewBox="0 0 420 60" aria-hidden="true">
-                            <rect class="done" x="4" y="12" width="103" height="18"/>
-                            <rect class="now" x="107" y="12" width="156" height="18"/>
-                            <rect class="next" x="264" y="13" width="151" height="16"/>
-                            <path d="M4 46H416M4 38V54M107 38V54M210 38V54M313 38V54M416 38V54"/>
-                        </svg>
-                    </div>
-                </section>
-            </main>
-        </div>
+            <section class="landing-tiles">
+                <div class="tile sky">
+                    <h2>It tells you where it looked</h2>
+                    <p>Dijkstra settles the nearest vertex first, so a negative edge would break it.</p>
+                    <p class="push"><span class="pill">Page 42</span></p>
+                </div>
+                <div id="landingQuiz" class="tile sun">
+                    <h2>It asks you back</h2>
+                    <p>Which structure gives Dijkstra its next vertex?</p>
+                    <ul class="rows">
+                        <li class="row"><span>Stack</span></li>
+                        <li class="row on"><span>Priority queue</span><span>Correct</span></li>
+                    </ul>
+                </div>
+                <div id="landingPlan" class="tile pink">
+                    <h2>It plans your week</h2>
+                    <p>Set the exam date, your topics and your hours.</p>
+                    <ul class="rows">
+                        <li class="row on"><span>Graphs</span><span>Today</span></li>
+                        <li class="row"><span>Revision</span><span>Tomorrow</span></li>
+                    </ul>
+                </div>
+            </section>
+        </main>
     </div>
 
     <!-- =========================
@@ -130,107 +95,108 @@
     ========================== -->
     <div id="workspace" class="workspace" hidden>
 
-        <aside class="rail">
+        <header class="bar">
             <button type="button" id="openLandingBtn" class="brand" title="Back to the front page">StudyMate</button>
 
             <nav class="tabs" aria-label="Workspace">
-                <button type="button" id="chatNav" class="tab active">Assistant</button>
-                <button type="button" id="notesNav" class="tab">Notes</button>
-                <button type="button" id="quizNav" class="tab">Quiz</button>
-                <button type="button" id="plannerNav" class="tab">Planner</button>
+                <button type="button" id="chatNav" class="tab sky active">Ask</button>
+                <button type="button" id="notesNav" class="tab red">Notes</button>
+                <button type="button" id="quizNav" class="tab sun">Quiz</button>
+                <button type="button" id="plannerNav" class="tab pink">Plan</button>
             </nav>
 
-            <button type="button" class="text-btn rail-theme" data-theme-toggle>Dark mode</button>
-        </aside>
+            <button type="button" class="text-btn" data-theme-toggle>Dark mode</button>
+        </header>
 
-        <main class="sheet pad-grid">
+        <main class="stage">
 
-            <!-- Title block: filled from the planner and the uploaded PDF -->
-            <dl class="title-block">
-                <div class="wide"><dt>Course</dt><dd id="fieldCourse">Not set</dd></div>
-                <div class="wide"><dt>Source</dt><dd id="docContextStat">No PDF yet</dd></div>
-                <div><dt>Exam</dt><dd id="fieldExam">Not set</dd></div>
-                <div><dt>Topics done</dt><dd id="fieldProgress">0%</dd></div>
-            </dl>
+            <!-- ASK -->
+            <section id="chatSection" class="ask" aria-label="Ask">
+                <div class="chat tile sky">
+                    <svg id="chatBuddy" class="buddy chat-buddy" aria-hidden="true"><use href="#buddy"/></svg>
 
-            <!-- ASSISTANT -->
-            <section id="chatSection" class="chat" aria-label="Assistant">
-                <div id="messages" class="messages" aria-live="polite">
-                    <div class="message user"><h1>What are you working on?</h1></div>
-                    <div class="message ai">
-                        <div class="step">
-                            <div class="step-margin"></div>
-                            <div class="step-body">
-                                <p>Ask about your coursework. Upload a lecture PDF in <button type="button" class="link-btn" data-open="notes">Notes</button> and answers will show the page they came from in this margin.</p>
-                                <ul class="starters">
-                                    <li><button type="button" class="link-btn quick-chip" data-prompt="Summarize key engineering formulas from my notes">Make a formula sheet from my notes</button></li>
-                                    <li><button type="button" class="link-btn quick-chip" data-prompt="Explain Dijkstra's algorithm with time complexity">Explain Dijkstra’s algorithm</button></li>
-                                    <li><button type="button" class="link-btn quick-chip" data-prompt="What are the main principles of Object-Oriented Programming?">What are the principles of OOP?</button></li>
-                                    <li><button type="button" class="link-btn quick-chip" data-prompt="Give me 5 practice interview questions on Data Structures">Give me 5 data structures questions</button></li>
-                                </ul>
+                    <div id="messages" class="messages" aria-live="polite">
+                        <div class="message user"><h1>Hi! What are we studying?</h1></div>
+                        <div class="message ai">
+                            <p>Ask me anything from your course. Add a lecture PDF in <button type="button" class="link-btn" data-open="notes">Notes</button> and I’ll answer from it and show you the page.</p>
+                            <div class="starters">
+                                <button type="button" class="pill quick-chip" data-prompt="Summarize key engineering formulas from my notes">Make a formula sheet</button>
+                                <button type="button" class="pill quick-chip" data-prompt="Explain Dijkstra's algorithm with time complexity">Explain Dijkstra</button>
+                                <button type="button" class="pill quick-chip" data-prompt="What are the main principles of Object-Oriented Programming?">OOP principles</button>
+                                <button type="button" class="pill quick-chip" data-prompt="Give me 5 practice interview questions on Data Structures">5 practice questions</button>
                             </div>
                         </div>
                     </div>
+
+                    <div class="ask-bar">
+                        <label for="prompt" class="sr-only">Ask a question</label>
+                        <input type="text" id="prompt" placeholder="Ask about your notes" autocomplete="off">
+                        <button type="button" id="send" class="btn btn-solid">Ask</button>
+                    </div>
+                    <button type="button" id="clearChat" class="text-btn clear">Clear chat</button>
                 </div>
 
-                <div class="ask-bar">
-                    <label for="prompt" class="sr-only">Ask a question</label>
-                    <input type="text" id="prompt" placeholder="Ask a question" autocomplete="off">
-                    <button type="button" id="send" class="btn btn-primary">Solve</button>
-                    <button type="button" id="clearChat" class="btn">Clear</button>
+                <div class="side">
+                    <section class="tile sun" aria-labelledby="sideQuizTitle">
+                        <h2 id="sideQuizTitle">Quick check</h2>
+                        <p id="sideQuizText"></p>
+                        <button type="button" id="sideQuizBtn" class="btn btn-solid push"></button>
+                    </section>
+                    <section class="tile pink" aria-labelledby="sidePlanTitle">
+                        <h2 id="sidePlanTitle"></h2>
+                        <p id="sidePlanText">Tell me the date and your topics, and I’ll split them into days.</p>
+                        <ul id="sidePlanTopics" class="rows"></ul>
+                        <button type="button" id="sidePlanBtn" class="btn btn-solid push">Make a plan</button>
+                    </section>
                 </div>
             </section>
 
             <!-- NOTES -->
-            <section id="notesSection" class="panel" hidden>
+            <section id="notesSection" class="panel tile red" hidden>
                 <div class="panel-head">
                     <h1>Notes</h1>
-                    <p>Upload slides, a textbook chapter or your syllabus. Answers and quizzes are drawn from it.</p>
+                    <p>Add slides, a textbook chapter or your syllabus. Answers and quizzes come from it.</p>
                 </div>
 
-                <div class="panel-body">
-                    <div class="dropzone" id="uploadDropzone">
-                        <input type="file" id="pdfUpload" accept=".pdf" class="sr-only">
-                        <label for="pdfUpload" class="btn btn-primary">Choose a PDF</label>
-                        <p>or drop it here</p>
-                        <p id="fileName" role="status">No file selected</p>
-                    </div>
+                <div class="dropzone" id="uploadDropzone">
+                    <input type="file" id="pdfUpload" accept=".pdf" class="sr-only">
+                    <label for="pdfUpload" class="btn btn-solid">Choose a PDF</label>
+                    <p>or drop it here</p>
+                    <p id="fileName" role="status">No file selected</p>
+                </div>
 
-                    <div class="notes-actions">
-                        <button type="button" id="summarizeBtn" class="btn">Summarize notes</button>
-                        <button type="button" id="quizBtn" class="btn">Generate quiz</button>
-                    </div>
+                <div class="actions">
+                    <button type="button" id="summarizeBtn" class="btn">Summarize notes</button>
+                    <button type="button" id="quizBtn" class="btn">Generate quiz</button>
+                </div>
 
-                    <div class="extract">
-                        <div class="extract-head">
-                            <h2>Extracted text</h2>
-                            <span id="extractedStats">0 characters</span>
-                        </div>
-                        <div id="pdfPreview" class="extract-text" tabindex="0">Your extracted notes will appear here once uploaded.</div>
+                <div class="extract card">
+                    <div class="extract-head">
+                        <h2>What I read</h2>
+                        <span id="extractedStats">0 characters</span>
                     </div>
+                    <div id="pdfPreview" class="extract-text" tabindex="0">The text from your PDF will appear here.</div>
                 </div>
             </section>
 
             <!-- QUIZ -->
-            <section id="quizSection" class="quiz" aria-label="Quiz" hidden>
+            <section id="quizSection" class="panel tile sun" aria-label="Quiz" hidden>
                 <div class="panel-head">
                     <h1>Quiz</h1>
-                    <p>Five multiple-choice questions, written from the PDF you uploaded.</p>
+                    <p>Five multiple-choice questions, written from your PDF.</p>
                 </div>
-                <div class="panel-body">
-                    <button type="button" id="startQuizCtaBtn" class="btn btn-primary">Generate quiz from notes</button>
-                </div>
+                <button type="button" id="startQuizCtaBtn" class="btn btn-solid">Generate quiz</button>
             </section>
 
             <!-- PLANNER -->
-            <section id="plannerSection" class="panel" hidden>
+            <section id="plannerSection" class="panel tile pink" hidden>
                 <div class="panel-head">
-                    <h1>Planner</h1>
-                    <p>Get a day-by-day revision timetable that ends on your exam date.</p>
+                    <h1>Plan</h1>
+                    <p>Get a day-by-day timetable that ends on your exam date.</p>
                 </div>
 
                 <div class="planner">
-                    <div class="planner-form">
+                    <div class="planner-form card">
                         <div class="field">
                             <label for="subject">Course</label>
                             <input type="text" id="subject" placeholder="Data Structures &amp; Algorithms">
@@ -255,17 +221,17 @@
                             <label for="studyHours">Hours per day</label>
                             <input type="number" id="studyHours" placeholder="3" min="1" max="12">
                         </div>
-                        <button type="button" id="generatePlanBtn" class="btn btn-primary">Generate study plan</button>
+                        <button type="button" id="generatePlanBtn" class="btn btn-solid">Make my plan</button>
                     </div>
 
                     <div class="planner-output">
-                        <div id="progressSection" class="progress">
+                        <div id="progressSection" class="progress card">
                             <h2>Topics <span id="progressPercentage">0%</span></h2>
-                            <div class="bar"><div id="overallProgressBar"></div></div>
+                            <div class="progress-bar"><div id="overallProgressBar"></div></div>
                             <div id="progressContainer"></div>
                         </div>
                         <div id="plannerResult">
-                            <p class="empty-note">Your timetable will appear here.</p>
+                            <p class="card">Your timetable will appear here.</p>
                         </div>
                     </div>
                 </div>
