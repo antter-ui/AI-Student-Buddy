@@ -502,6 +502,16 @@ pre { max-width: 100%; margin: 0; padding: 16px 20px; border-radius: 16px; backg
 .saved-row .row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .saved-row .text-btn { flex: none; min-width: 52px; }
 
+/* ---------- Privacy page ---------- */
+
+.landing-foot { padding: 8px 12px 20px; }
+.legal { max-width: 720px; margin: 0 auto; padding: 28px 20px 64px; }
+.legal .brand { text-decoration: none; }
+.legal h1 { margin: 36px 0 12px; font-size: 48px; }
+.legal h2 { margin: 34px 0 8px; font-size: 26px; }
+.legal p, .legal li { margin-bottom: 12px; line-height: 1.55; }
+.legal ul { padding-left: 24px; }
+
 /* ---------- Small screens ---------- */
 
 @media (max-width: 1000px) {
