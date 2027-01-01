@@ -8,7 +8,7 @@ When study notes are provided, answer questions using those notes.
 
 If the answer cannot be found in the provided notes, clearly say that the information is not available in the uploaded notes.
 
-Start with the direct answer in one or two plain sentences, then explain why. Keep paragraphs short. Show the working step by step for problems. Use headings only for long answers.`;
+Start with the direct answer in one or two plain sentences, then explain why. Keep paragraphs short. Show the working step by step for problems. Use headings only for long answers. Write maths in plain text or Unicode, never LaTeX.`;
 
 
 // ===============================
@@ -101,61 +101,85 @@ function createPDFChunks(pages, chunkSize = 300, overlap = 50) {
 
 
 // ===============================
-// GENERATE EMBEDDING
+// GENERATE EMBEDDINGS
 // ===============================
 
-async function generateEmbedding(text) {
+async function generateEmbeddings(texts) {
+
+    const data = await postJSON("/api/embeddings", { input: texts });
+
+    // The API may return the vectors in any order
+    const vectors = (data.data || [])
+        .sort((a, b) => a.index - b.index)
+        .map(item => item.embedding);
+
+    if (vectors.length !== texts.length) {
+        throw new Error("The search index came back incomplete.");
+    }
+
+    return vectors;
+}
+
+
+// ===============================
+// SERVER REQUESTS
+// ===============================
+
+async function postJSON(url, body) {
+
+    let response;
 
     try {
-
-        const response = await fetch(
-    "/api/embeddings",
-    {
-        method: "POST",
-
-        headers: {
-            "Content-Type": "application/json"
-        },
-
-        body: JSON.stringify({
-            model: "openai/text-embedding-3-small",
-            input: text,
-            encoding_format: "float"
-        })
-    }
-);
-
-        const data = await response.json();
-
-        console.log("EMBEDDING RESPONSE:", data);
-
-        if (!response.ok) {
-
-            throw new Error(
-                data.error?.message ||
-                "Failed to generate embedding"
-            );
-        }
-
-        if (
-            !data.data ||
-            !data.data[0] ||
-            !data.data[0].embedding
-        ) {
-
-            throw new Error(
-                "No embedding received from API"
-            );
-        }
-
-        return data.data[0].embedding;
-
+        response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+        });
     } catch (error) {
-
-        console.error("Embedding Error:", error);
-
-        throw error;
+        throw new Error("Can’t reach the server. Check your connection and try again.");
     }
+
+    // A crashed or timed-out server answers with a web page, not JSON
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok || !data) {
+        throw new Error(
+            data?.error?.message ||
+            `The server had a problem (${response.status}). Please try again.`
+        );
+    }
+
+    return data;
+}
+
+// Sends a conversation to the AI and returns its answer as text.
+async function askAI(messages) {
+
+    const data = await postJSON("/api/chat", { messages });
+    const content = data.choices?.[0]?.message?.content;
+
+    if (typeof content !== "string" || content.trim() === "") {
+        throw new Error("The AI sent back an empty answer. Please try again.");
+    }
+
+    return content;
+}
+
+// The notes for a summary or quiz. A long PDF is shortened by taking the same
+// share of every page, so the end of the document still counts.
+const NOTES_LIMIT = 60000;
+
+function notesForAI() {
+
+    if (pdfText.length <= NOTES_LIMIT) {
+        return pdfText;
+    }
+
+    const share = NOTES_LIMIT / pdfText.length;
+
+    return pdfPages
+        .map(page => page.text.slice(0, Math.ceil(page.text.length * share)))
+        .join("\n\n");
 }
 
 
@@ -163,57 +187,18 @@ async function generateEmbedding(text) {
 // GENERATE PDF CHUNK EMBEDDINGS
 // ===============================
 
-async function generatePDFEmbeddings() {
+async function generatePDFEmbeddings(chunks) {
 
-    pdfEmbeddings = [];
+    const batchSize = 64;
+    const embeddings = [];
 
-    if (
-        !Array.isArray(pdfChunks) ||
-        pdfChunks.length === 0
-    ) {
-
-        console.log(
-            "No PDF chunks available for embeddings."
-        );
-
-        return;
+    for (let i = 0; i < chunks.length; i += batchSize) {
+        embeddings.push(...await generateEmbeddings(
+            chunks.slice(i, i + batchSize).map(chunk => chunk.text)
+        ));
     }
 
-    console.log(
-        "========== GENERATING PDF EMBEDDINGS =========="
-    );
-
-    for (
-        let i = 0;
-        i < pdfChunks.length;
-        i++
-    ) {
-
-        console.log(
-            `Generating embedding ${i + 1} of ${pdfChunks.length}...`
-        );
-
-       const embedding =
-    await generateEmbedding(
-        pdfChunks[i].text
-    );
-
-        pdfEmbeddings.push(embedding);
-    }
-
-    console.log(
-        "PDF embeddings generated:",
-        pdfEmbeddings.length
-    );
-
-    console.log(
-        "First embedding length:",
-        pdfEmbeddings[0]?.length
-    );
-
-    console.log(
-        "==============================================="
-    );
+    return embeddings;
 }
 function cosineSimilarity(vectorA, vectorB) {
     if (!Array.isArray(vectorA) || !Array.isArray(vectorB)) {
@@ -243,303 +228,92 @@ function cosineSimilarity(vectorA, vectorB) {
 
     return dotProduct / (magnitudeA * magnitudeB);
 }
-async function findSemanticRelevantChunks(query, maxChunks = 3) {
 
-    if (!query || typeof query !== "string") {
+// Finds the parts of the notes that best match a question. Uses meaning and
+// keywords together, or keywords alone when the search index is unavailable.
+async function findSemanticRelevantChunks(query, maxChunks = 4) {
+
+    if (pdfChunks.length === 0) {
         return [];
     }
 
-    if (!Array.isArray(pdfChunks) || pdfChunks.length === 0) {
-        return [];
-    }
+    const chunks = pdfChunks;
+    const embeddings = pdfEmbeddings;
+    let queryEmbedding = null;
 
-    if (!Array.isArray(pdfEmbeddings) || pdfEmbeddings.length === 0) {
-        return [];
-    }
-
-    console.log("Generating embedding for user question...");
-
-    const queryEmbedding =
-        await generateEmbedding(query);
-
-    // ===============================
-    // STOP WORDS
-    // ===============================
-
-    const stopWords = new Set([
-        "what",
-        "is",
-        "the",
-        "a",
-        "an",
-        "of",
-        "and",
-        "to",
-        "in",
-        "for",
-        "on",
-        "with",
-        "how",
-        "why",
-        "when",
-        "where",
-        "who",
-        "which",
-        "are",
-        "was",
-        "were",
-        "be",
-        "this",
-        "that"
-    ]);
-
-    // ===============================
-    // QUERY WORDS
-    // ===============================
-
-    const queryWords = query
-        .toLowerCase()
-        .split(/\W+/)
-        .filter(word =>
-            word.length > 2 &&
-            !stopWords.has(word)
-        );
-
-    console.log("QUERY WORDS:", queryWords);
-
-    // ===============================
-    // SCORE EVERY PDF CHUNK
-    // ===============================
-
-    const scoredChunks = pdfChunks.map(
-        (chunk, index) => {
-
-            // -----------------------------
-            // 1. Semantic similarity
-            // -----------------------------
-
-            const similarity =
-                cosineSimilarity(
-                    queryEmbedding,
-                    pdfEmbeddings[index]
-                );
-
-            // -----------------------------
-            // 2. Keyword matching
-            // -----------------------------
-
-            const chunkWords = chunk.text
-    .toLowerCase()
-    .split(/\W+/)
-    .filter(word => word.length > 2);
-
-            let keywordMatches = 0;
-
-            queryWords.forEach(word => {
-
-                if (chunkWords.includes(word)) {
-                    keywordMatches++;
-                }
-
-            });
-
-            const keywordScore =
-                queryWords.length > 0
-                    ? keywordMatches / queryWords.length
-                    : 0;
-
-            // -----------------------------
-            // 3. Hybrid score
-            // -----------------------------
-
-            const hybridScore =
-                (similarity * 0.8) +
-                (keywordScore * 0.2);
-
-            return {
-    index: index,
-    text: chunk.text,
-    page: chunk.page,
-    similarity: similarity,
-    keywordScore: keywordScore,
-    hybridScore: hybridScore
-};
-
+    if (embeddings.length === chunks.length) {
+        try {
+            [queryEmbedding] = await generateEmbeddings([query]);
+        } catch (error) {
+            console.error("Searching by keyword only:", error);
         }
-    );
-
-    // ===============================
-    // SORT BY HYBRID SCORE
-    // ===============================
-
-    scoredChunks.sort(
-        (a, b) =>
-            b.hybridScore - a.hybridScore
-    );
-
-    // ===============================
-    // DISPLAY RESULTS
-    // ===============================
-
-    console.log(
-        "========== HYBRID SEARCH RESULTS =========="
-    );
-
-    scoredChunks.forEach(chunk => {
-
-        console.log(
-            `Chunk ${chunk.index} | ` +
-            `Semantic: ${(chunk.similarity * 100).toFixed(1)}% | ` +
-            `Keyword: ${(chunk.keywordScore * 100).toFixed(1)}% | ` +
-            `Hybrid: ${(chunk.hybridScore * 100).toFixed(1)}%`
-        );
-
-    });
-
-    // ===============================
-    // SIMILARITY THRESHOLD
-    // ===============================
-
-    const similarityThreshold = 0.40;
-
-    const relevantChunks =
-        scoredChunks
-            .filter(
-                chunk =>
-                    chunk.similarity >=
-                    similarityThreshold
-            )
-            .slice(0, maxChunks);
-
-    console.log(
-        "Chunks passing threshold:",
-        relevantChunks
-    );
-
-    return relevantChunks;
-}
-
-// ===============================
-// FIND RELEVANT PDF CHUNKS
-// ===============================
-
-function findRelevantChunks(
-    query,
-    chunks,
-    maxChunks = 2
-) {
-
-    if (typeof query !== "string") {
-
-        console.error(
-            "RAG Error: query must be a string:",
-            query
-        );
-
-        return [];
     }
 
-    if (
-        !Array.isArray(chunks) ||
-        chunks.length === 0
-    ) {
-
-        return [];
-    }
-
-    // Convert question into important words
-    const stopWords = new Set([
-    "what",
-    "is",
-    "the",
-    "a",
-    "an",
-    "of",
-    "and",
-    "to",
-    "in",
-    "for",
-    "on",
-    "with",
-    "how",
-    "why",
-    "when",
-    "where",
-    "who",
-    "which",
-    "are",
-    "was",
-    "were",
-    "be",
-    "this",
-    "that"
-]);
-
-const queryWords = query
-    .toLowerCase()
-    .split(/\W+/)
-    .filter(word =>
-        word.length > 2 &&
-        !stopWords.has(word)
+    const stopWords = new Set(
+        ("what is the a an of and to in for on with how why when where who which " +
+        "are was were be this that can does did you your me my about explain tell give")
+            .split(" ")
     );
-    console.log("QUERY WORDS:", queryWords);
 
-    if (queryWords.length === 0) {
-        return [];
-    }
+    const getWords = text =>
+        text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(word => word.length > 1);
 
-    const scoredChunks = chunks.map(
-        (chunk, index) => {
+    const queryWords = [...new Set(getWords(query))]
+        .filter(word => !stopWords.has(word));
 
-            const chunkWords = chunk
-                .toLowerCase()
-                .split(/\W+/)
-                .filter(word => word.length > 2);
+    return chunks
+        .map((chunk, index) => {
+            const chunkWords = new Set(getWords(chunk.text));
 
-            let score = 0;
+            const keywordScore = queryWords.length > 0
+                ? queryWords.filter(word => chunkWords.has(word)).length / queryWords.length
+                : 0;
 
-            queryWords.forEach(word => {
-
-                if (chunkWords.includes(word)) {
-                    score++;
-                }
-
-            });
-
-            // Calculate similarity
-            const similarity =
-                score / queryWords.length;
+            const similarity = queryEmbedding
+                ? cosineSimilarity(queryEmbedding, embeddings[index])
+                : 0;
 
             return {
-                index: index,
-                text: chunk,
-                score: score,
-                similarity: similarity
+                text: chunk.text,
+                page: chunk.page,
+                keywordScore,
+                similarity,
+                score: queryEmbedding
+                    ? similarity * 0.8 + keywordScore * 0.2
+                    : keywordScore
             };
-        }
-    );
-
-    // Highest similarity first
-    scoredChunks.sort(
-        (a, b) =>
-            b.similarity - a.similarity
-    );
-
-    // Return useful chunks
-    return scoredChunks
-        .filter(chunk => chunk.score > 0)
+        })
+        // Related text usually scores 0.25 to 0.6 with this embedding model
+        .filter(chunk => chunk.similarity >= 0.25 || chunk.keywordScore >= 0.5)
+        .sort((a, b) => b.score - a.score)
         .slice(0, maxChunks);
 }
-
 
 // ===============================
 // ANSWER LAYOUT
 // ===============================
 
+// Answers can quote text from any PDF, so raw HTML is shown as text and only
+// ordinary web links work.
+if (typeof marked !== "undefined") {
+    marked.use({
+        renderer: {
+            html: ({ text }) => escapeHTML(text),
+            image: ({ text }) => escapeHTML(text),
+            link({ href, tokens }) {
+                const label = this.parser.parseInline(tokens);
+                return /^https?:/i.test(href)
+                    ? `<a href="${escapeHTML(href)}" target="_blank" rel="noopener">${label}</a>`
+                    : label;
+            }
+        }
+    });
+}
+
 function escapeHTML(value) {
     const holder = document.createElement("span");
     holder.textContent = value ?? "";
-    return holder.innerHTML;
+    return holder.innerHTML.replace(/"/g, "&quot;");
 }
 
 // Opens the Notes tab at one page of the uploaded PDF.
@@ -629,12 +403,22 @@ function renderAnswer(element, text, sourcePages = []) {
     const list = document.createElement("div");
     list.className = "pages";
 
+    const id = uploadId;
+
     pages.forEach(page => {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "pill page-ref";
         button.textContent = `Page ${page}`;
-        button.addEventListener("click", () => openSourcePage(page));
+        button.addEventListener("click", () => {
+            // The page belongs to the PDF that was loaded for this answer
+            if (id === uploadId) {
+                openSourcePage(page);
+            } else {
+                button.textContent = `Page ${page} (older PDF)`;
+                button.disabled = true;
+            }
+        });
         list.appendChild(button);
     });
 
@@ -699,297 +483,115 @@ function typeMessage(element, text, sourcePages = []) {
 // ===============================
 // SEND MESSAGE
 // ===============================
+let isAnswering = false;
+
 async function sendMessage() {
 
-    const text =
-        promptInput.value.trim();
+    const text = promptInput.value.trim();
 
-    if (text === "") {
+    if (text === "" || isAnswering) {
         return;
     }
 
-
-    // ===============================
-    // SHOW USER MESSAGE
-    // ===============================
-
-    const userMessage =
-        document.createElement("div");
-
-    userMessage.className =
-        "message user";
-
-    userMessage.innerText =
-        text;
-
-    messages.appendChild(
-        userMessage
-    );
-
-
-    // Clear input
+    isAnswering = true;
+    sendButton.disabled = true;
     promptInput.value = "";
 
+    // "Clear chat" swaps in a new list, so a late answer can't leak into it
+    const chat = conversation;
 
-    // ===============================
-    // ADD USER MESSAGE TO MEMORY
-    // ===============================
+    const userMessage = document.createElement("div");
+    userMessage.className = "message user";
+    userMessage.innerText = text;
 
-    conversation.push({
-        role: "user",
-        content: text
-    });
-
-
-    // ===============================
-    // SHOW THINKING MESSAGE
-    // ===============================
-
-    const aiMessage =
-        document.createElement("div");
-
-    aiMessage.className =
-        "message ai";
-
+    const aiMessage = document.createElement("div");
+    aiMessage.className = "message ai";
     showStatus(aiMessage, "Let me think...");
     setBuddyThinking(true);
 
-    messages.appendChild(
-        aiMessage
-    );
-
-    messages.scrollTop =
-        messages.scrollHeight;
-
-
-    // ===============================
-    // PREPARE MESSAGES FOR AI
-    // ===============================
-
-    let messagesToSend =
-        [...conversation];
-
-
-   // ===============================
-// RAG PDF RETRIEVAL
-// ===============================
-let sourcePages = [];
-
-const casualMessage =
-    /^(hi|hello|hey|thanks|thank you|thx|good job|okay|ok|great|nice|bye|goodbye)[!. ]*$/i
-        .test(text);
-
-if (pdfChunks.length > 0 && !casualMessage) {
-
-    const relevantChunks =
-        await findSemanticRelevantChunks(
-            text,
-            3
-        );
-        sourcePages = [
-    ...new Set(
-        relevantChunks.map(chunk => chunk.page)
-    )
-].sort((a, b) => a - b);
-
-        console.log(
-            "========== RAG =========="
-        );
-
-        console.log(
-            "User question:",
-            text
-        );
-
-        console.log(
-            "Total PDF chunks:",
-            pdfChunks.length
-        );
-
-
-        relevantChunks.forEach(
-            chunk => {
-
-                console.log(
-    `Chunk ${chunk.index} | Page ${chunk.page} | Similarity: ${(chunk.similarity * 100).toFixed(1)}%`
-);
-
-            }
-        );
-
-
-        console.log(
-            "Retrieved chunks:",
-            relevantChunks
-        );
-        console.log("========== RETRIEVED TEXT ==========");
-
-relevantChunks.forEach((chunk, index) => {
-    console.log(
-    `--- Retrieved Chunk ${index + 1} | Page ${chunk.page} ---`
-);
-
-console.log(chunk.text);
-});
-
-console.log("====================================");
-
-        console.log(
-            "========================="
-        );
-
-
-        if (
-            relevantChunks.length > 0
-        ) {
-
-            const retrievedText =
-    relevantChunks
-        .map(chunk => `[Page ${chunk.page}]\n${chunk.text.slice(0, 1500)}`)
-        .join("\n\n");
-
-
-            messagesToSend.splice(
-                1,
-                0,
-                {
-                    role: "system",
-
-                    content: `
-Use the following relevant sections from the uploaded study notes
-to answer the student's question.
-
-IMPORTANT:
-- Answer using the provided notes.
-- Do not invent information.
-- If the answer cannot be found in these retrieved sections,
-  clearly say that the information is not available in the uploaded notes.
-- Each section below starts with its page number. Cite the page you used at the
-  end of the sentence that relies on it, like this: [p. 12]
-
-Retrieved study notes:
-
-${retrievedText}
-`
-                }
-            );
-
-        } else {
-
-            messagesToSend.splice(
-                1,
-                0,
-                {
-                    role: "system",
-
-                    content: `
-The uploaded study notes do not contain information relevant
-to the student's question.
-
-Clearly tell the student that the answer is not available
-in the uploaded notes.
-`
-                }
-            );
-        }
-    }
-
-
-    // ===============================
-    // CALL AI
-    // ===============================
+    messages.append(userMessage, aiMessage);
+    messages.scrollTop = messages.scrollHeight;
 
     try {
+        const { notes, sourcePages } = await findNotesFor(text, chat);
 
-        const response =
-    await fetch(
-        "/api/chat",
-        {
-            method: "POST",
+        // The rules, any matching notes, then the recent conversation
+        const answer = await askAI([
+            chat[0],
+            ...notes,
+            ...chat.slice(1).slice(-20),
+            { role: "user", content: text }
+        ]);
 
-            headers: {
-                "Content-Type": "application/json"
-            },
-
-            body: JSON.stringify({
-
-                model:
-                    "openai/gpt-oss-20b",
-
-                messages:
-                    messagesToSend
-
-            })
-        }
-    );
-
-
-        const data =
-            await response.json();
-
-        console.log(
-            "API RESPONSE:",
-            data
+        chat.push(
+            { role: "user", content: text },
+            { role: "assistant", content: answer }
         );
 
+        typeMessage(aiMessage, answer, sourcePages);
 
-        // Check API error
-        if (!response.ok) {
+    } catch (error) {
 
-            throw new Error(
-                data.error?.message ||
-                "API request failed"
-            );
-        }
-
-
-        // Check AI response
-        if (
-            !data.choices ||
-            data.choices.length === 0
-        ) {
-
-            throw new Error(
-                "No AI response received"
-            );
-        }
-
-
-        // ===============================
-        // GET AI RESPONSE
-        // ===============================
-
-        const aiResponse =
-            data.choices[0]
-                .message
-                .content;
-
-
-        // ===============================
-        // DISPLAY AI RESPONSE
-        // ===============================
-
-        typeMessage(aiMessage, aiResponse, sourcePages);
-
-
-        // Save AI response
-        conversation.push({
-            role: "assistant",
-            content: aiResponse
-        });
-
-    }
-
-    catch (error) {
-
-        console.error(
-            "ERROR:",
-            error
-        );
-
+        console.error("Chat error:", error);
         setBuddyThinking(false);
         showStatus(aiMessage, "Something went wrong: " + error.message);
+
+        // Give the question back so it can be sent again
+        if (promptInput.value === "") {
+            promptInput.value = text;
+        }
+
+    } finally {
+        isAnswering = false;
+        sendButton.disabled = false;
     }
+}
+
+// Looks up the uploaded notes for a question.
+async function findNotesFor(text, chat) {
+
+    const isCasual =
+        /^(hi|hello|hey|thanks|thank you|thx|good job|okay|ok|great|nice|bye|goodbye)[!. ]*$/i
+            .test(text);
+
+    if (pdfChunks.length === 0 || isCasual) {
+        return { notes: [], sourcePages: [] };
+    }
+
+    // "Explain that more" only makes sense next to the question before it
+    const previous = chat.filter(message => message.role === "user").at(-1);
+    const query = previous && text.split(/\s+/).length < 6
+        ? `${previous.content}\n${text}`
+        : text;
+
+    const chunks = await findSemanticRelevantChunks(query);
+
+    if (chunks.length === 0) {
+        return {
+            sourcePages: [],
+            notes: [{
+                role: "system",
+                content: `Nothing in the student's uploaded notes matches this question.
+If it follows up on the conversation, answer from the conversation.
+Otherwise, clearly say that the answer is not in the uploaded notes.`
+            }]
+        };
+    }
+
+    return {
+        sourcePages: [...new Set(chunks.map(chunk => chunk.page))].sort((a, b) => a - b),
+        notes: [{
+            role: "system",
+            content: `Use the following sections from the student's uploaded notes to answer.
+
+- Do not invent information.
+- If the answer is not in these sections, clearly say that it is not in the uploaded notes.
+- Each section starts with its page number. Cite the page you used at the end of
+  the sentence that relies on it, like this: [p. 12]
+
+${chunks.map(chunk => `[Page ${chunk.page}]\n${chunk.text}`).join("\n\n")}`
+        }]
+    };
 }
 
 
@@ -1011,7 +613,7 @@ promptInput.addEventListener(
     "keydown",
     function (event) {
 
-        if (event.key === "Enter") {
+        if (event.key === "Enter" && !event.isComposing) {
 
             sendMessage();
         }
@@ -1049,206 +651,106 @@ clearChatButton.addEventListener(
 // PDF UPLOAD & TEXT EXTRACTION
 // ===============================
 
-pdfUpload.addEventListener(
-    "change",
-    async function () {
+let uploadId = 0;
 
-        const file =
-            pdfUpload.files[0];
+pdfUpload.addEventListener("change", async () => {
 
+    const file = pdfUpload.files[0];
 
-        // No file selected
-        if (!file) {
+    // The file picker was cancelled: keep the notes that are loaded
+    if (!file) {
+        return;
+    }
 
-            fileName.innerText =
-                "or drop one here";
+    // Only the newest upload may change the page
+    const id = ++uploadId;
 
-            pdfText = "";
-            pdfPages = [];
-            pdfChunks = [];
-            pdfEmbeddings = [];
-            refreshReader();
+    pdfText = "";
+    pdfPages = [];
+    pdfChunks = [];
+    pdfEmbeddings = [];
+    currentQuiz = [];
+    quizFailed = false;
 
+    if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) {
+        fileName.innerText = "That isn’t a PDF. Please choose a PDF file.";
+        refreshReader();
+        syncSideTiles();
+        return;
+    }
+
+    fileName.innerText = `Reading ${file.name}...`;
+    refreshReader("Reading your PDF...");
+    syncSideTiles();
+
+    try {
+        const pdf = await pdfjsLib
+            .getDocument({ data: await file.arrayBuffer() })
+            .promise;
+
+        const pages = [];
+
+        for (let number = 1; number <= pdf.numPages; number++) {
+            const page = await pdf.getPage(number);
+            const content = await page.getTextContent();
+
+            pages.push({
+                page: number,
+                text: content.items
+                    .map(item => item.str + (item.hasEOL ? "\n" : " "))
+                    .join("")
+                    .replace(/ {2,}/g, " ")
+            });
+        }
+
+        if (id !== uploadId) {
             return;
         }
 
-
-        // Check file type
-        if (
-            file.type !== "application/pdf"
-        ) {
-
-            fileName.innerText =
-                "That isn’t a PDF. Please choose a PDF file.";
-
-            pdfText = "";
-            pdfPages = [];
-            pdfChunks = [];
-            pdfEmbeddings = [];
-            refreshReader();
-
-            return;
-        }
-
-
-        // ===============================
-        // SHOW LOADING
-        // ===============================
+        pdfPages = pages;
+        pdfText = pages.map(page => page.text).join("\n\n");
+        pdfChunks = createPDFChunks(pages);
 
         fileName.innerText =
-            "Reading " +
-            file.name +
-            "...";
+            `${file.name}, ${pages.length} ${pages.length === 1 ? "page" : "pages"}`;
+        refreshReader(
+            "I couldn’t find any text in this PDF. It may be a scan or a set of images."
+        );
+        syncSideTiles();
 
-        pdfText = "";
-        refreshReader("Reading your PDF...");
+    } catch (error) {
 
+        console.error("PDF error:", error);
 
-        try {
-
-            // ===============================
-            // READ FILE
-            // ===============================
-
-            const arrayBuffer =
-                await file.arrayBuffer();
-
-
-            // ===============================
-            // OPEN PDF
-            // ===============================
-
-            const pdf =
-                await pdfjsLib
-                    .getDocument({
-                        data: arrayBuffer
-                    })
-                    .promise;
-
-
-           let extractedText = "";
-let extractedPages = [];
-
-
-            // ===============================
-            // READ EVERY PAGE
-            // ===============================
-
-            for (
-    let pageNumber = 1;
-    pageNumber <= pdf.numPages;
-    pageNumber++
-) {
-
-    const page =
-        await pdf.getPage(pageNumber);
-
-    const textContent =
-        await page.getTextContent();
-
-    const pageText =
-        textContent.items
-            .map(item => item.str)
-            .join(" ");
-
-    extractedPages.push({
-        page: pageNumber,
-        text: pageText
-    });
-
-    extractedText +=
-        pageText + "\n\n";
-}
-
-
-            // ===============================
-            // STORE PDF TEXT
-            // ===============================
-
-            pdfText =
-                extractedText;
-
-
-            // ===============================
-            // CREATE PDF CHUNKS
-            // ===============================
-
-            pdfPages = extractedPages;
-
-pdfChunks =
-    createPDFChunks(
-        pdfPages
-    );
-
-
-            console.log(
-                "PDF chunks created:",
-                pdfChunks.length
-            );
-
-
-            // ===============================
-            // GENERATE EMBEDDINGS
-            // ===============================
-
-            await generatePDFEmbeddings();
-
-
-            // ===============================
-            // UPDATE FILE NAME
-            // ===============================
-
-            fileName.innerText =
-                `${file.name}, ${pdf.numPages} pages`;
-
-
-            // ===============================
-            // SHOW PDF PREVIEW
-            // ===============================
-
+        if (id === uploadId) {
+            fileName.innerText = "Could not read this PDF.";
             refreshReader(
-                "I couldn’t find any text in this PDF. It may be a scan or a set of images."
+                error.name === "PasswordException"
+                    ? "This PDF is locked with a password. Unlock it and try again."
+                    : "Something went wrong while reading the PDF. Try another file."
             );
-
-
-            // ===============================
-            // CONSOLE
-            // ===============================
-
-            console.log(
-                "========== PDF TEXT =========="
-            );
-
-            console.log(pdfText);
-
-            console.log(
-                "========== END PDF TEXT =========="
-            );
-
-
         }
+        return;
 
-        catch (error) {
-
-            console.error(
-                "PDF ERROR:",
-                error
-            );
-
-            pdfText = "";
-            pdfPages = [];
-            pdfChunks = [];
-            pdfEmbeddings = [];
-
-            fileName.innerText =
-                "Could not read this PDF.";
-
-            refreshReader("Something went wrong while reading the PDF. Try another file.");
-
+    } finally {
+        // Lets the same file be chosen again
+        if (id === uploadId) {
+            pdfUpload.value = "";
         }
-
     }
-);
+
+    // The notes are ready to use now. The search index improves chat answers
+    // when it arrives; without it, chat searches by keyword.
+    try {
+        const embeddings = await generatePDFEmbeddings(pdfChunks);
+
+        if (id === uploadId) {
+            pdfEmbeddings = embeddings;
+        }
+    } catch (error) {
+        console.error("Search index unavailable, using keywords:", error);
+    }
+});
 
 
 // ===============================
@@ -1328,7 +830,8 @@ Rules:
 - Organize the summary using headings and bullet points.
 - Highlight important concepts.
 - Keep the explanation suitable for an engineering student.
-- Do not invent information.`
+- Do not invent information.
+- Write maths in plain text or Unicode, never LaTeX.`
                 },
 
                 {
@@ -1336,69 +839,18 @@ Rules:
 
                     content: `Please summarize these study notes:
 
-${pdfText}`
+${notesForAI()}`
                 }
 
             ];
 
 
-            const response =
-    await fetch(
-        "/api/chat",
-        {
-            method: "POST",
+            let summary =
+                await askAI(summaryMessages);
 
-            headers: {
-                "Content-Type":
-                    "application/json"
-            },
-
-            body: JSON.stringify({
-                model:
-                    "openai/gpt-oss-20b",
-
-                messages:
-                    summaryMessages
-            })
-        }
-    );
-
-
-            const data =
-                await response.json();
-
-
-            console.log(
-                "SUMMARY RESPONSE:",
-                data
-            );
-
-
-            if (!response.ok) {
-
-                throw new Error(
-                    data.error?.message ||
-                    "Summary request failed"
-                );
+            if (pdfText.length > NOTES_LIMIT) {
+                summary += "\n\n*Your PDF is long, so this covers part of each page.*";
             }
-
-
-            if (
-                !data.choices ||
-                data.choices.length === 0
-            ) {
-
-                throw new Error(
-                    "No summary received"
-                );
-            }
-
-
-            const summary =
-                data.choices[0]
-                    .message
-                    .content;
-
 
             typeMessage(
                 aiMessage,
@@ -1425,7 +877,7 @@ ${pdfText}`
                 false;
 
             summarizeBtn.innerText =
-                "Summarize notes";
+                "Summarize it";
         }
 
     }
@@ -1442,6 +894,41 @@ let currentQuestion = 0;
 
 let userAnswers = [];
 let quizFinished = false;
+let quizFailed = false;
+
+// Reads the model's questions and drops any that could not be answered.
+function parseQuiz(text) {
+
+    const json = text.slice(text.indexOf("["), text.lastIndexOf("]") + 1);
+    let questions;
+
+    try {
+        questions = JSON.parse(json);
+    } catch (error) {
+        try {
+            // Stray backslashes, usually from maths
+            questions = JSON.parse(json.replace(/\\(?!["\\/bfnrtu])/g, "\\\\"));
+        } catch (error) {
+            return [];
+        }
+    }
+
+    return (Array.isArray(questions) ? questions : [])
+        .map(item => ({
+            question: item?.question,
+            options: Array.isArray(item?.options) ? item.options.map(String) : [],
+            // 1, "1" and "B" all mean the second option
+            answer: /^[A-D]$/i.test(item?.answer)
+                ? "ABCD".indexOf(item.answer.toUpperCase())
+                : Number(item?.answer ?? NaN),
+            explanation: item?.explanation || ""
+        }))
+        .filter(item =>
+            typeof item.question === "string" &&
+            item.options.length >= 2 &&
+            item.options[item.answer] !== undefined
+        );
+}
 
 
 // ===============================
@@ -1464,6 +951,8 @@ quizBtn.addEventListener(
         }
 
 
+        const id = uploadId;
+
         quizBtn.disabled =
             true;
 
@@ -1473,6 +962,8 @@ quizBtn.addEventListener(
 
         showSection(quizSection, quizNav);
 
+        currentQuiz = [];
+        quizFailed = false;
         showQuizCover("Writing your questions...", "This takes a few seconds.");
 
 
@@ -1493,7 +984,7 @@ Each question must contain:
 - One correct answer
 - A short explanation
 
-Return ONLY valid JSON.
+Return ONLY valid JSON. Write maths in plain text or Unicode, never LaTeX.
 
 Use exactly this format:
 
@@ -1523,97 +1014,29 @@ The answer must be the number:
 
                     content: `Create a 5-question quiz from these study notes:
 
-${pdfText}`
+${notesForAI()}`
                 }
 
             ];
 
 
-            const response =
-    await fetch(
-        "/api/chat",
-        {
-            method: "POST",
+            let quiz = parseQuiz(await askAI(quizMessages));
 
-            headers: {
-                "Content-Type":
-                    "application/json"
-            },
-
-            body: JSON.stringify({
-                model:
-                    "openai/gpt-oss-20b",
-
-                messages:
-                    quizMessages
-            })
-        }
-    );
-
-
-            const data =
-                await response.json();
-
-
-            console.log(
-                "QUIZ RESPONSE:",
-                data
-            );
-
-
-            if (!response.ok) {
-
-                throw new Error(
-                    data.error?.message ||
-                    "Quiz generation failed"
-                );
+            // The model sometimes breaks the format, so ask once more
+            if (quiz.length === 0) {
+                quiz = parseQuiz(await askAI(quizMessages));
             }
 
-
-            if (
-                !data.choices ||
-                data.choices.length === 0
-            ) {
-
-                throw new Error(
-                    "No quiz received"
-                );
+            if (quiz.length === 0) {
+                throw new Error("The questions came back garbled. Please try again.");
             }
 
+            // A new PDF was added while the questions were being written
+            if (id !== uploadId) {
+                return;
+            }
 
-            let quizText =
-                data.choices[0]
-                    .message
-                    .content;
-
-
-            quizText =
-                quizText
-                    .replace(
-                        /```json/g,
-                        ""
-                    )
-                    .replace(
-                        /```/g,
-                        ""
-                    )
-                    .trim();
-
-
-            const quiz =
-                JSON.parse(
-                    quizText
-                );
-
-
-            console.log(
-                "QUIZ:",
-                quiz
-            );
-
-
-            currentQuiz =
-                quiz;
+            currentQuiz = quiz;
 
             currentQuestion =
                 0;
@@ -1638,6 +1061,7 @@ ${pdfText}`
             );
 
             currentQuiz = [];
+            quizFailed = true;
             showQuizCover("That didn’t work", error.message, "Try again");
         }
 
@@ -1649,6 +1073,8 @@ ${pdfText}`
 
             quizBtn.innerText =
                 "Quiz me on this";
+
+            syncSideTiles();
         }
 
     }
@@ -2083,6 +1509,17 @@ function calculateQuizScore() {
 // STUDY PLANNER
 // ===============================
 
+function showPlan(plan) {
+    plannerResult.innerHTML =
+        `<div class="plan-output card">${marked.parse(plan)}</div>`;
+}
+
+function showPlannerMessage(text) {
+    plannerResult.innerHTML =
+        `<p class="card" role="status">${escapeHTML(text)}</p>`;
+    plannerResult.scrollIntoView({ block: "nearest" });
+}
+
 async function generateStudyPlan() {
 
     const subject =
@@ -2108,10 +1545,27 @@ async function generateStudyPlan() {
         !studyHours
     ) {
 
-        alert(
-            "Please fill in all planner fields."
-        );
+        showPlannerMessage("Fill in the course, exam date, topics and hours first.");
 
+        return;
+    }
+
+    // Local date, as YYYY-MM-DD
+    const now = new Date();
+    const today = new Date(now - now.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 10);
+
+    const daysLeft =
+        Math.round((new Date(examDate) - new Date(today)) / 86400000);
+
+    if (daysLeft < 0) {
+        showPlannerMessage("That exam date has passed. Choose a later one.");
+        return;
+    }
+
+    if (!(studyHours > 0 && studyHours <= 24)) {
+        showPlannerMessage("Hours per day should be between 1 and 24.");
         return;
     }
 
@@ -2124,7 +1578,7 @@ async function generateStudyPlan() {
 
 
     plannerResult.innerHTML = `
-        <div class="loading">
+        <div class="loading card">
             Creating your personalized study plan...
         </div>
     `;
@@ -2134,7 +1588,8 @@ async function generateStudyPlan() {
 Create a personalized study plan for an engineering student.
 
 Subject: ${subject}
-Exam Date: ${examDate}
+Today: ${today}
+Exam Date: ${examDate} (${daysLeft} days from today)
 Topics: ${topics}
 Study hours available per day: ${studyHours}
 Priority: ${priority}
@@ -2149,6 +1604,8 @@ Requirements:
 - Keep the workload realistic.
 - Use clear headings and bullet points.
 - Do not invent topics that were not provided.
+- Start today and use real dates. Never plan study after the exam date.
+- ${daysLeft > 21 ? "The exam is far away, so plan week by week instead of day by day." : "Plan every day."}
 
 Priority rules:
 - If priority is "high", give more revision and exam-practice time.
@@ -2159,81 +1616,19 @@ Priority rules:
 
     try {
 
-        const response =
-    await fetch(
-        "/api/chat",
-        {
-            method: "POST",
-
-            headers: {
-                "Content-Type":
-                    "application/json"
+        const plan = await askAI([
+            {
+                role: "system",
+                content: "You are an expert academic study planner. Create realistic and structured study schedules for engineering students."
             },
+            {
+                role: "user",
+                content: plannerPrompt
+            }
+        ]);
 
-                    body: JSON.stringify({
-
-                        model:
-                            "openai/gpt-oss-20b",
-
-                        messages: [
-
-                            {
-                                role: "system",
-
-                                content:
-                                    "You are an expert academic study planner. Create realistic and structured study schedules for engineering students."
-                            },
-
-                            {
-                                role: "user",
-
-                                content:
-                                    plannerPrompt
-                            }
-
-                        ]
-
-                    })
-                }
-            );
-
-
-        const data =
-            await response.json();
-
-
-        if (!response.ok) {
-
-            throw new Error(
-                data.error?.message ||
-                "Failed to generate study plan."
-            );
-        }
-
-
-        if (
-            !data.choices ||
-            !data.choices[0]
-        ) {
-
-            throw new Error(
-                "No response received from AI."
-            );
-        }
-
-
-        const plan =
-            data.choices[0]
-                .message
-                .content;
-
-
-        plannerResult.innerHTML = `
-            <div class="plan-output card">
-                ${marked.parse(plan)}
-            </div>
-        `;
-
+        showPlan(plan);
+        localStorage.setItem("studymate_plan", plan);
 
         createProgressTracker();
 
@@ -2247,12 +1642,7 @@ Priority rules:
         );
 
 
-        plannerResult.innerHTML = `
-            <div class="plan-output card">
-                <strong>Error:</strong>
-                ${error.message}
-            </div>
-        `;
+        showPlannerMessage("Something went wrong: " + error.message);
     }
 
 
@@ -2278,12 +1668,13 @@ generatePlanBtn.addEventListener(
 // STUDY PROGRESS TRACKING
 // ===============================
 
-let topicProgress =
-    JSON.parse(
-        localStorage.getItem(
-            "studyProgress"
-        )
-    ) || {};
+let topicProgress = {};
+
+try {
+    topicProgress = JSON.parse(localStorage.getItem("studyProgress")) || {};
+} catch (error) {
+    localStorage.removeItem("studyProgress");
+}
 
 
 // ===============================
@@ -2292,24 +1683,19 @@ let topicProgress =
 
 function createProgressTracker() {
 
-    const topicsText =
-        topicsInput.value.trim();
+    const topics = [...new Set(
+        topicsInput.value.split(",").map(topic => topic.trim()).filter(Boolean)
+    )];
 
-
-    if (!topicsText) {
+    if (topics.length === 0) {
         return;
     }
 
-
-    const topics =
-        topicsText
-            .split(",")
-            .map(
-                topic => topic.trim()
-            )
-            .filter(
-                topic => topic !== ""
-            );
+    // Keep progress for topics in this plan and drop topics from older plans
+    topicProgress = Object.fromEntries(
+        topics.map(topic => [topic, topicProgress[topic] ?? 0])
+    );
+    localStorage.setItem("studyProgress", JSON.stringify(topicProgress));
 
 
     if (!progressSection) {
@@ -2328,16 +1714,6 @@ function createProgressTracker() {
     topics.forEach(
         (topic, index) => {
 
-            if (
-                topicProgress[topic] ===
-                undefined
-            ) {
-
-                topicProgress[topic] =
-                    0;
-            }
-
-
             const progressItem =
                 document.createElement(
                     "div"
@@ -2353,13 +1729,13 @@ function createProgressTracker() {
                 <div class="progress-topic">
 
                     <span>
-                        ${topic}
+                        ${escapeHTML(topic)}
                     </span>
 
                     <select
                         class="progress-select"
                         data-topic="${index}"
-                        aria-label="Progress"
+                        aria-label="Progress: ${escapeHTML(topic)}"
                     >
 
                         <option value="0">
@@ -2608,7 +1984,7 @@ const sideQuizBtn = document.getElementById("sideQuizBtn");
 function syncSideTiles() {
 
     // An unfinished or finished quiz stays on screen; otherwise show the start.
-    if (currentQuiz.length === 0 && !quizBtn.disabled) {
+    if (currentQuiz.length === 0 && !quizBtn.disabled && !quizFailed) {
         showQuizStart();
     }
 
@@ -2689,7 +2065,8 @@ document.getElementById("sidePlanBtn").addEventListener("click", () => {
     showSection(plannerSection, plannerNav);
 });
 
-[[subjectInput, "studymate_course"], [examDateInput, "studymate_exam"]].forEach(([input, key]) => {
+[[subjectInput, "studymate_course"], [examDateInput, "studymate_exam"],
+ [topicsInput, "studymate_topics"], [studyHoursInput, "studymate_hours"]].forEach(([input, key]) => {
     input.value = localStorage.getItem(key) || "";
     input.addEventListener("input", () => {
         localStorage.setItem(key, input.value);
@@ -2697,8 +2074,15 @@ document.getElementById("sidePlanBtn").addEventListener("click", () => {
     });
 });
 
+// Bring back the last plan after a reload
+const savedPlan = localStorage.getItem("studymate_plan");
+
+if (savedPlan) {
+    showPlan(savedPlan);
+    createProgressTracker();
+}
+
 syncSideTiles();
-updateProgress();
 
 // ===============================
 // STARTER PROMPTS (also after the chat is cleared)

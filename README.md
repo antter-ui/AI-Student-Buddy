@@ -2,7 +2,7 @@
 
 > An AI-powered academic assistant that helps engineering students understand study material, generate practice quizzes, and create personalized study plans.
 
-StudyMate AI combines conversational AI, browser-based PDF processing, semantic retrieval, and personalized planning in a student-focused study platform. It is implemented as a client-side web application using HTML, CSS, and JavaScript, with AI capabilities provided through OpenRouter.
+StudyMate AI combines conversational AI, browser-based PDF processing, semantic retrieval, and personalized planning in a student-focused study platform. It is a web application built with HTML, CSS, and JavaScript, with serverless routes that provide AI capabilities through OpenRouter.
 
 ## Overview
 
@@ -69,7 +69,7 @@ The hybrid score is calculated as follows:
 Hybrid Score = 0.8 × Semantic Similarity + 0.2 × Keyword Score
 ```
 
-The retrieval process returns the top three relevant chunks by default. Each chunk retains its originating page number so that the interface can display source-page references alongside the response.
+The retrieval process returns the top four relevant chunks by default. Each chunk retains its originating page number so that the interface can display source-page references alongside the response.
 
 ### RAG Workflow
 
@@ -156,7 +156,9 @@ StudyMate-AI/
 ├── index.html       # Main application interface
 ├── style.css        # Themes, layout, responsive styling, and animations
 ├── script.js        # Chat, PDF processing, RAG, quizzes, planning, and progress logic
-├── config.js        # Local API configuration; do not commit this file
+├── api/             # Serverless routes that call OpenRouter
+├── serve.js         # Local server, including the API routes
+├── vercel.json      # Function time limit
 ├── README.md        # Project documentation
 ├── .gitignore       # Ignored files and secrets
 └── favicon.ico      # Browser tab icon
@@ -170,13 +172,13 @@ StudyMate-AI/
 
 `script.js` contains the main application behavior: AI communication, conversation management, PDF processing, chunking, embedding generation, semantic retrieval, hybrid ranking, source references, quiz generation, scoring, study-plan generation, and progress tracking.
 
-`config.js` stores the local API configuration and must remain untracked. For a production deployment, API calls should be moved to a backend or serverless function so that credentials are not exposed in the browser.
+The files in `api/` call OpenRouter with the key from the server environment, so it never reaches the browser.
 
 ## Getting Started
 
 ### Prerequisites
 
-You need a modern web browser, Git, an OpenRouter API key, and a local static-file development server. A VS Code installation with the Live Server extension is sufficient for local testing.
+You need a modern web browser, Git, Node.js 18 or newer, and an OpenRouter API key.
 
 ### Installation
 
@@ -187,34 +189,27 @@ You need a modern web browser, Git, an OpenRouter API key, and a local static-fi
    cd StudyMate-AI
    ```
 
-2. Create a local `config.js` file in the project root:
+2. Create a `.env` file in the project root. Git ignores it:
 
-   ```javascript
-   const API_KEY = "YOUR_OPENROUTER_API_KEY";
+   ```text
+   OPENROUTER_API_KEY=your_key_here
    ```
 
-3. Confirm that the local configuration file is ignored by Git:
+3. Start the local server, then open http://localhost:4173:
 
-   ```gitignore
-   config.js
-   .env
-   node_modules/
-   .DS_Store
+   ```bash
+   node serve.js
    ```
-
-4. Start a local development server. For example, with VS Code, install Live Server, right-click `index.html`, and select **Open with Live Server**.
-
-5. Open the local URL displayed by the development server and verify that the chat, PDF upload, quiz, and planner features are available.
 
 ## API Configuration
 
 The application uses OpenRouter for AI requests. The configured model is responsible for chat, quiz, and study-plan generation, while the embedding model is used for semantic retrieval.
 
-Do not hard-code a real API key into files that are committed to GitHub. The client-side configuration approach is suitable for educational demonstrations and local prototypes only. For production use, create a backend or serverless API route that stores the key securely and proxies requests from the frontend.
+The key stays on the server. The browser calls `/api/chat` and `/api/embeddings`, and those routes add the key, choose the model and limit the size of each request.
 
 ## Deployment with Vercel
 
-StudyMate AI can be deployed as a static frontend application.
+StudyMate AI runs on Vercel as a static page with two serverless functions in `api/`.
 
 | Vercel setting | Value |
 |---|---|
@@ -223,7 +218,7 @@ StudyMate AI can be deployed as a static frontend application.
 | Output directory | Leave empty |
 | Install command | Leave empty |
 
-Before deploying, remove any real API keys from the repository and use a secure server-side integration instead. A publicly exposed browser key can be copied and misused by anyone who visits the application.
+Add `OPENROUTER_API_KEY` under **Settings > Environment Variables**, for both Production and Preview, then redeploy.
 
 ## Privacy and Data Handling
 
@@ -247,11 +242,11 @@ if (!response.ok) {
 
 ## Current Limitations
 
-The current version is primarily client-side. API-key protection requires a backend or serverless architecture for production. PDF processing is limited to text that PDF.js can extract, so scanned or image-only PDFs may require OCR. Embeddings are stored only during the active browser session, large PDFs may require optimization, and AI output depends on the availability and behavior of the selected model and API provider.
+PDF processing is limited to text that PDF.js can extract, so scanned or image-only PDFs may require OCR. Embeddings are stored only during the active browser session, large PDFs may require optimization, and AI output depends on the availability and behavior of the selected model and API provider.
 
 ## Future Improvements
 
-Potential improvements include secure backend API routes, user authentication, cloud storage for notes, a persistent vector database, a more advanced retrieval pipeline, OCR support for scanned PDFs, voice interaction, detailed learning analytics, gamification, multiple PDF collections, saved answers and bookmarks, calendar integration, study reminders, Progressive Web App support, and collaborative study rooms.
+Potential improvements include user authentication and rate limiting, cloud storage for notes, a persistent vector database, a more advanced retrieval pipeline, OCR support for scanned PDFs, voice interaction, detailed learning analytics, gamification, multiple PDF collections, saved answers and bookmarks, calendar integration, study reminders, Progressive Web App support, and collaborative study rooms.
 
 ## Screenshots
 
