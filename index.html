@@ -152,44 +152,42 @@
             </section>
 
             <!-- NOTES -->
-            <section id="notesSection" class="panel tile red" hidden>
-                <div class="panel-head">
-                    <h1>Notes</h1>
-                    <p>Add slides, a textbook chapter or your syllabus. Answers and quizzes come from it.</p>
-                </div>
+            <section id="notesSection" class="panel red" aria-label="Notes" hidden>
+                <div class="notes">
+                    <div class="notes-side">
+                        <div class="block dropzone" id="uploadDropzone">
+                            <h1>Notes</h1>
+                            <p>Add slides, a textbook chapter or your syllabus. I’ll answer and quiz you from it.</p>
+                            <input type="file" id="pdfUpload" accept=".pdf" class="sr-only">
+                            <label for="pdfUpload" class="btn btn-solid">Choose a PDF</label>
+                            <p id="fileName" role="status">or drop one here</p>
+                            <svg class="buddy" aria-hidden="true"><use href="#buddy"/></svg>
+                        </div>
 
-                <div class="dropzone" id="uploadDropzone">
-                    <input type="file" id="pdfUpload" accept=".pdf" class="sr-only">
-                    <label for="pdfUpload" class="btn btn-solid">Choose a PDF</label>
-                    <p>or drop it here</p>
-                    <p id="fileName" role="status">No file selected</p>
-                </div>
-
-                <div class="actions">
-                    <button type="button" id="summarizeBtn" class="btn">Summarize notes</button>
-                    <button type="button" id="quizBtn" class="btn">Generate quiz</button>
-                </div>
-
-                <div class="extract card">
-                    <div class="extract-head">
-                        <h2>What I read</h2>
-                        <span id="extractedStats">0 characters</span>
+                        <div id="notesActions" class="actions" hidden>
+                            <button type="button" id="quizBtn" class="btn btn-sun">Quiz me on this</button>
+                            <button type="button" id="summarizeBtn" class="btn btn-sky">Summarize it</button>
+                        </div>
                     </div>
-                    <div id="pdfPreview" class="extract-text" tabindex="0">The text from your PDF will appear here.</div>
+
+                    <article id="reader" class="reader card">
+                        <header class="reader-head">
+                            <h2 id="readerTitle">Your pages</h2>
+                            <div id="readerNav" class="reader-nav" hidden>
+                                <button type="button" id="prevPageBtn" class="btn btn-quiet">Previous</button>
+                                <button type="button" id="nextPageBtn" class="btn btn-quiet">Next</button>
+                            </div>
+                        </header>
+                        <div id="pdfPreview" class="reader-text" tabindex="0"></div>
+                    </article>
                 </div>
             </section>
 
-            <!-- QUIZ -->
-            <section id="quizSection" class="panel tile sun" aria-label="Quiz" hidden>
-                <div class="panel-head">
-                    <h1>Quiz</h1>
-                    <p>Five multiple-choice questions, written from your PDF.</p>
-                </div>
-                <button type="button" id="startQuizCtaBtn" class="btn btn-solid">Generate quiz</button>
-            </section>
+            <!-- QUIZ: script.js draws the start, question and result screens here -->
+            <section id="quizSection" class="panel sun" aria-label="Quiz" hidden></section>
 
             <!-- PLANNER -->
-            <section id="plannerSection" class="panel tile pink" hidden>
+            <section id="plannerSection" class="panel pink" hidden>
                 <div class="panel-head">
                     <h1>Plan</h1>
                     <p>Get a day-by-day timetable that ends on your exam date.</p>

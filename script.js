@@ -545,21 +545,55 @@ function escapeHTML(value) {
 // Opens the Notes tab at one page of the uploaded PDF.
 function openSourcePage(pageNumber) {
 
-    const pageData =
-        pdfPages.find(page => page.page === pageNumber);
-
-    if (!pageData) {
+    if (!pdfPages.some(page => page.page === pageNumber)) {
         return;
     }
 
     showSection(notesSection, notesNav);
-
-    pdfPreview.innerText =
-        `Page ${pageNumber}\n\n${pageData.text}`;
-
-    pdfPreview.scrollTop = 0;
-    pdfPreview.closest(".extract").scrollIntoView({ block: "start" });
+    showReaderPage(pageNumber);
+    document.getElementById("reader").scrollIntoView({ block: "start" });
 }
+
+let readerPage = 1;
+
+// Shows one PDF page in the reader.
+function showReaderPage(pageNumber) {
+
+    readerPage = pageNumber;
+    const pageData = pdfPages.find(page => page.page === pageNumber);
+
+    document.getElementById("readerTitle").textContent =
+        `Page ${pageNumber} of ${pdfPages.length}`;
+    document.getElementById("readerNav").hidden = pdfPages.length < 2;
+    document.getElementById("prevPageBtn").disabled = pageNumber === 1;
+    document.getElementById("nextPageBtn").disabled = pageNumber === pdfPages.length;
+
+    pdfPreview.textContent =
+        pageData.text.trim() || "There’s no text on this page.";
+    pdfPreview.scrollTop = 0;
+}
+
+// Draws the reader from whatever is loaded, or a message when nothing is.
+function refreshReader(message = "Add a PDF and you can read it here, page by page.") {
+
+    const hasNotes = pdfText.trim() !== "";
+    document.getElementById("notesActions").hidden = !hasNotes;
+    pdfPreview.classList.toggle("empty", !hasNotes);
+
+    if (hasNotes) {
+        showReaderPage(1);
+    } else {
+        document.getElementById("readerTitle").textContent = "Your pages";
+        document.getElementById("readerNav").hidden = true;
+        pdfPreview.textContent = message;
+    }
+}
+
+document.getElementById("prevPageBtn")
+    .addEventListener("click", () => showReaderPage(readerPage - 1));
+document.getElementById("nextPageBtn")
+    .addEventListener("click", () => showReaderPage(readerPage + 1));
+
 
 // Shows an answer with the pages it cites as buttons underneath. Only pages
 // that were really retrieved are shown. If the model cited none of them, all
@@ -1027,14 +1061,13 @@ pdfUpload.addEventListener(
         if (!file) {
 
             fileName.innerText =
-                "No file selected";
-
-            pdfPreview.innerText =
-                "The text from your PDF will appear here.";
+                "or drop one here";
 
             pdfText = "";
+            pdfPages = [];
             pdfChunks = [];
             pdfEmbeddings = [];
+            refreshReader();
 
             return;
         }
@@ -1049,8 +1082,10 @@ pdfUpload.addEventListener(
                 "That isn’t a PDF. Please choose a PDF file.";
 
             pdfText = "";
+            pdfPages = [];
             pdfChunks = [];
             pdfEmbeddings = [];
+            refreshReader();
 
             return;
         }
@@ -1065,8 +1100,8 @@ pdfUpload.addEventListener(
             file.name +
             "...";
 
-        pdfPreview.innerText =
-            "Extracting text from your PDF...";
+        pdfText = "";
+        refreshReader("Reading your PDF...");
 
 
         try {
@@ -1171,18 +1206,9 @@ pdfChunks =
             // SHOW PDF PREVIEW
             // ===============================
 
-            if (
-                pdfText.trim() === ""
-            ) {
-
-                pdfPreview.innerText =
-                    "No selectable text was found in this PDF. It may be a scanned/image-based PDF.";
-
-            } else {
-
-                pdfPreview.innerText =
-                    pdfText;
-            }
+            refreshReader(
+                "I couldn’t find any text in this PDF. It may be a scan or a set of images."
+            );
 
 
             // ===============================
@@ -1199,8 +1225,6 @@ pdfChunks =
                 "========== END PDF TEXT =========="
             );
 
-            const extractedStats = document.getElementById("extractedStats");
-            if (extractedStats) extractedStats.textContent = `${pdfText.length.toLocaleString()} chars (${pdfText.split(/\s+/).filter(Boolean).length} words)`;
 
         }
 
@@ -1219,11 +1243,8 @@ pdfChunks =
             fileName.innerText =
                 "Could not read this PDF.";
 
-            pdfPreview.innerText =
-                "Something went wrong while reading the PDF.";
+            refreshReader("Something went wrong while reading the PDF. Try another file.");
 
-            const extractedStats = document.getElementById("extractedStats");
-            if (extractedStats) extractedStats.textContent = `0 characters`;
         }
 
     }
@@ -1447,16 +1468,12 @@ quizBtn.addEventListener(
             true;
 
         quizBtn.innerText =
-            "Generating...";
+            "Writing questions...";
 
 
         showSection(quizSection, quizNav);
 
-        quizContainer.innerHTML = `
-            <div class="loading">
-                Writing your questions...
-            </div>
-        `;
+        showQuizCover("Writing your questions...", "This takes a few seconds.");
 
 
         try {
@@ -1620,11 +1637,8 @@ ${pdfText}`
                 error
             );
 
-            quizContainer.innerHTML = `
-                <div class="loading">
-                    ${error.message}
-                </div>
-            `;
+            currentQuiz = [];
+            showQuizCover("That didn’t work", error.message, "Try again");
         }
 
 
@@ -1634,11 +1648,48 @@ ${pdfText}`
                 false;
 
             quizBtn.innerText =
-                "Generate quiz";
+                "Quiz me on this";
         }
 
     }
 );
+
+
+// ===============================
+// QUIZ COVER (start, loading and error)
+// ===============================
+
+function showQuizCover(title, text, buttonLabel = "") {
+
+    quizContainer.innerHTML = `
+        <div class="block quiz-cover">
+            <div>
+                <h1>${escapeHTML(title)}</h1>
+                <p role="status">${escapeHTML(text)}</p>
+                ${buttonLabel
+                    ? `<button type="button" id="quizCoverBtn" class="btn btn-solid btn-large">${buttonLabel}</button>`
+                    : ""}
+            </div>
+            <svg class="buddy ${buttonLabel ? "" : "thinking"}" aria-hidden="true"><use href="#buddy"/></svg>
+        </div>
+    `;
+
+    document.getElementById("quizCoverBtn")?.addEventListener("click", () => {
+        if (pdfText.trim() === "") {
+            showSection(notesSection, notesNav);
+        } else {
+            quizBtn.click();
+        }
+    });
+}
+
+function showQuizStart() {
+    if (pdfText.trim() === "") {
+        showQuizCover("Ready to be quizzed?", "Add a PDF and I’ll write five questions from it.", "Add a PDF");
+    } else {
+        showQuizCover("Ready for five questions?", "I’ve read your notes. Let’s see what stuck.", "Start the quiz");
+    }
+}
 
 
 // ===============================
@@ -1662,6 +1713,12 @@ function showQuestion() {
     quizContainer.innerHTML = `
 
         <div class="quiz-question">
+
+            <div class="steps" aria-hidden="true">
+                ${currentQuiz.map((_, index) =>
+                    `<span class="${index <= currentQuestion ? "on" : ""}"></span>`
+                ).join("")}
+            </div>
 
             <h3>
                 Question
@@ -1687,10 +1744,12 @@ function showQuestion() {
                                 ? "selected"
                                 : ""
                         }"
+                        aria-pressed="${userAnswers[currentQuestion] === index}"
                         data-option="${index}"
                     >
 
-                        ${escapeHTML(option)}
+                        <span class="letter" aria-hidden="true">${"ABCDEFGH"[index]}</span>
+                        <span>${escapeHTML(option)}</span>
 
                     </button>
 
@@ -1729,6 +1788,7 @@ function showQuestion() {
                             <button
                                 type="button"
                                 id="nextBtn"
+                                ${userAnswers[currentQuestion] === null ? "disabled" : ""}
                                 class="btn btn-solid"
                             >
                                 Next
@@ -1739,9 +1799,10 @@ function showQuestion() {
                             <button
                                 type="button"
                                 id="submitQuizBtn"
+                                ${userAnswers[currentQuestion] === null ? "disabled" : ""}
                                 class="btn btn-solid"
                             >
-                                Submit quiz
+                                Finish
                             </button>
                         `
                 }
@@ -1788,6 +1849,7 @@ function showQuestion() {
                             button.classList.remove(
                                 "selected"
                             );
+                            button.setAttribute("aria-pressed", button === option);
 
                         }
                     );
@@ -1796,6 +1858,8 @@ function showQuestion() {
                     this.classList.add(
                         "selected"
                     );
+
+                    (nextBtn || submitBtn).disabled = false;
 
                 }
             );
@@ -1943,8 +2007,7 @@ function calculateQuizScore() {
 
         <div class="quiz-result">
 
-            <div class="score">
-                <svg class="buddy" aria-hidden="true"><use href="#buddy"/></svg>
+            <div class="block quiz-cover">
                 <div>
                     <h1>${score} out of ${currentQuiz.length}</h1>
                     <p>${
@@ -1954,16 +2017,20 @@ function calculateQuizScore() {
                                 ? "Good work. Here’s what to go over."
                                 : "Worth another read. Here’s what to go over."
                     }</p>
-                    <button type="button" id="retryQuizBtn" class="btn btn-solid">Try again</button>
+                    <div class="actions">
+                        <button type="button" id="retryQuizBtn" class="btn btn-solid">Try again</button>
+                        <button type="button" id="newQuizBtn" class="btn">New questions</button>
+                    </div>
                 </div>
+                <svg class="buddy" aria-hidden="true"><use href="#buddy"/></svg>
             </div>
 
-            <ol class="review">
+            <ol class="review card">
                 ${currentQuiz.map((question, index) => {
                     const isRight = userAnswers[index] === question.answer;
                     return `
-                        <li class="card">
-                            <p class="verdict">${isRight ? "Correct" : "Not quite"}</p>
+                        <li>
+                            <p class="verdict ${isRight ? "right" : "wrong"}">${isRight ? "Correct" : "Not quite"}</p>
                             <h2>${escapeHTML(question.question)}</h2>
                             ${isRight ? "" : `<p>You chose: ${escapeHTML(question.options[userAnswers[index]])}</p>`}
                             <p><strong>Answer: ${escapeHTML(question.options[question.answer])}</strong></p>
@@ -1976,6 +2043,10 @@ function calculateQuizScore() {
         </div>
 
     `;
+
+
+    document.getElementById("newQuizBtn")
+        .addEventListener("click", () => quizBtn.click());
 
 
     // ===============================
@@ -2470,7 +2541,10 @@ plannerNav.addEventListener("click", () => {
 });
 
 // Show Chat by default, once everything below is set up
-queueMicrotask(() => showSection(chatSection, chatNav));
+queueMicrotask(() => {
+    refreshReader();
+    showSection(chatSection, chatNav);
+});
 
 // ===============================
 // THEME SWITCHER
@@ -2532,6 +2606,11 @@ document.getElementById("openLandingBtn").addEventListener("click", () => {
 const sideQuizBtn = document.getElementById("sideQuizBtn");
 
 function syncSideTiles() {
+
+    // An unfinished or finished quiz stays on screen; otherwise show the start.
+    if (currentQuiz.length === 0 && !quizBtn.disabled) {
+        showQuizStart();
+    }
 
     // Quiz
     const quizText = document.getElementById("sideQuizText");
@@ -2664,20 +2743,5 @@ if (uploadDropzone && pdfUpload) {
             const event = new Event('change', { bubbles: true });
             pdfUpload.dispatchEvent(event);
         }
-    });
-}
-
-// ===============================
-// START QUIZ CTA IN EMPTY STATE
-// ===============================
-const startQuizCtaBtn = document.getElementById("startQuizCtaBtn");
-if (startQuizCtaBtn && quizBtn) {
-    startQuizCtaBtn.addEventListener("click", () => {
-        if (!pdfText || pdfText.trim() === "") {
-            showSection(notesSection, notesNav);
-            alert("Please upload your PDF study notes first before generating a quiz.");
-            return;
-        }
-        quizBtn.click();
     });
 }
