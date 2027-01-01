@@ -1,572 +1,281 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>StudyMate — Academic Assistant & Study Workspace</title>
-    <meta name="description" content="Intelligent study workspace for engineering students. Search notes, practice quizzes, and build structured exam study plans.">
+    <title>StudyMate: worked answers from your own notes</title>
+    <meta name="description" content="Upload your lecture PDFs and get worked answers with the page beside each step, practice quizzes, and a day-by-day exam plan.">
 
-    <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Saira+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 
-    <!-- Stylesheet -->
     <link rel="stylesheet" href="style.css">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
+
+    <!-- Apply the saved theme before first paint -->
+    <script>
+        try {
+            if (localStorage.getItem("studymate_pad_theme") === "dark") {
+                document.documentElement.setAttribute("data-theme", "dark");
+            }
+        } catch (e) {}
+    </script>
 </head>
 
 <body>
 
     <!-- =========================
-         3D FRONT PAGE / GATEWAY
+         LANDING PAGE
     ========================== -->
-    <div id="landingPage" class="landing-page">
-        <canvas id="threeCanvas" class="three-canvas"></canvas>
+    <div id="landingPage" class="landing pad-grid">
+        <div class="landing-sheet">
 
-        <header class="landing-nav">
-            <div class="landing-brand">
-                <div class="logo">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
-                    </svg>
-                </div>
-                <div class="brand-text">
-                    <span class="brand-name">StudyMate</span>
-                </div>
-            </div>
-
-            <div class="landing-nav-actions">
-                <button id="landingThemeToggle" class="landing-icon-btn" aria-label="Toggle Theme" title="Toggle Dark/Light Mode">
-                    <svg class="theme-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-                    </svg>
-                    <svg class="theme-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
-                        <circle cx="12" cy="12" r="5"/>
-                        <line x1="12" y1="1" x2="12" y2="3"/>
-                        <line x1="12" y1="21" x2="12" y2="23"/>
-                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
-                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
-                        <line x1="1" y1="12" x2="3" y2="12"/>
-                        <line x1="21" y1="12" x2="23" y2="12"/>
-                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
-                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-                    </svg>
-                </button>
-                <button id="launchDirectBtn" class="landing-direct-btn">
-                    <span>Direct Access</span>
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M5 12h14M12 5l7 7-7 7"/>
-                    </svg>
-                </button>
-            </div>
-        </header>
-
-        <main class="landing-content">
-            <div class="landing-hero">
-                <h1 class="hero-title">
-                    Engineered for deep mastery.
-                </h1>
-
-                <p class="hero-description">
-                    Document intelligence, active-recall practice quizzes, and structured study timetables unified in an editorial workspace.
-                </p>
-
-                <div class="hero-stats-row">
-                    <div class="hero-stat-card">
-                        <div class="stat-value">Semantic</div>
-                        <div class="stat-caption">Document Search</div>
-                    </div>
-                    <div class="stat-separator"></div>
-                    <div class="hero-stat-card">
-                        <div class="stat-value">Adaptive</div>
-                        <div class="stat-caption">Quiz Arena</div>
-                    </div>
-                    <div class="stat-separator"></div>
-                    <div class="hero-stat-card">
-                        <div class="stat-value">Targeted</div>
-                        <div class="stat-caption">Study Roadmaps</div>
-                    </div>
-                </div>
-
-                <div class="hero-action-group">
-                    <button id="enterAppBtn" class="hero-enter-btn" aria-label="Enter Workspace">
-                        <span class="btn-text">ENTER WORKSPACE</span>
-                        <div class="btn-arrow-icon">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                                <line x1="5" y1="12" x2="19" y2="12"></line>
-                                <polyline points="12 5 19 12 12 19"></polyline>
-                            </svg>
-                        </div>
-                    </button>
-                    <div class="hero-keyboard-hint">
-                        Press <kbd class="kbd-key">↵ Enter</kbd> to launch workspace
-                    </div>
-                </div>
-            </div>
-        </main>
-
-        <footer class="landing-footer">
-            <div class="landing-footer-left">
-                <span class="status-dot-pulse"></span>
-                <span class="footer-status-text">INTERACTIVE 3D FIELD</span>
-            </div>
-            <div class="landing-footer-right">
-                <span>DRAG TO ROTATE</span>
-            </div>
-        </footer>
-    </div>
-
-    <div class="container">
-
-        <!-- =========================
-             SIDEBAR NAVIGATION
-        ========================== -->
-        <aside class="sidebar">
-
-            <div class="sidebar-header">
-                <div class="logo">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
-                        <path d="M6 12v5c3 3 9 3 12 0v-5"/>
-                    </svg>
-                </div>
-                <div class="sidebar-branding">
-                    <h2>StudyMate</h2>
-                </div>
-                <button id="openLandingBtn" class="sidebar-3d-btn" title="View 3D Front Page">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <polygon points="12 2 2 7 12 12 22 7 12 2"/>
-                        <polyline points="2 17 12 22 22 17"/>
-                        <polyline points="2 12 12 17 22 12"/>
-                    </svg>
-                    <span>3D</span>
-                </button>
-            </div>
-
-            <div class="nav-label">Workspace</div>
-
-            <nav class="nav-menu">
-                <button id="chatNav" class="nav-btn active">
-                    <span class="nav-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>
-                        </svg>
-                    </span>
-                    <span>Study Assistant</span>
-                </button>
-
-                <button id="notesNav" class="nav-btn">
-                    <span class="nav-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                            <polyline points="14 2 14 8 20 8"/>
-                            <line x1="16" y1="13" x2="8" y2="13"/>
-                            <line x1="16" y1="17" x2="8" y2="17"/>
-                            <polyline points="10 9 9 9 8 9"/>
-                        </svg>
-                    </span>
-                    <span>Study Notes</span>
-                </button>
-
-                <button id="quizNav" class="nav-btn">
-                    <span class="nav-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="12" cy="12" r="10"/>
-                            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
-                            <line x1="12" y1="17" x2="12.01" y2="17"/>
-                        </svg>
-                    </span>
-                    <span>Quiz Arena</span>
-                </button>
-
-                <button id="plannerNav" class="nav-btn">
-                    <span class="nav-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-                            <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
-                            <line x1="16" y1="2" x2="16" y2="6"/>
-                            <line x1="8" y1="2" x2="8" y2="6"/>
-                            <line x1="3" y1="10" x2="21" y2="10"/>
-                        </svg>
-                    </span>
-                    <span>Study Planner</span>
-                </button>
-            </nav>
-
-            <!-- User Widget -->
-            <div class="sidebar-footer">
-                <div class="user-avatar">
-                    V
-                    <span class="status-dot"></span>
-                </div>
-                <div class="user-info">
-                    <div class="user-name">Vedant</div>
-                    <div class="user-role">Engineering Student</div>
-                </div>
-            </div>
-
-        </aside>
-
-        <!-- =========================
-             MAIN VIEWPORT
-        ========================== -->
-        <main class="content">
-
-            <!-- Top Application Bar -->
-            <header class="top-bar">
-                <div class="breadcrumbs">
-                    <span>StudyMate</span>
-                    <span>/</span>
-                    <span id="activeSectionBreadcrumb" class="current">Study Assistant</span>
-                </div>
-
-                <div class="top-actions">
-                    <button id="themeToggleBtn" class="theme-toggle-btn" title="Toggle Theme" aria-label="Toggle Theme">
-                        <svg id="themeMoonIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                        </svg>
-                        <svg id="themeSunIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
-                            <circle cx="12" cy="12" r="5"></circle>
-                            <line x1="12" y1="1" x2="12" y2="3"></line>
-                            <line x1="12" y1="21" x2="12" y2="23"></line>
-                            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                            <line x1="1" y1="12" x2="3" y2="12"></line>
-                            <line x1="21" y1="12" x2="23" y2="12"></line>
-                            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                        </svg>
-                    </button>
-                </div>
+            <header class="landing-nav">
+                <span class="brand">StudyMate</span>
+                <nav aria-label="Main">
+                    <a href="#landingQuiz">Quizzes</a>
+                    <a href="#landingPlan">Planner</a>
+                    <button type="button" class="text-btn" data-theme-toggle>Dark mode</button>
+                    <button type="button" id="openWorkspaceBtn" class="text-btn strong">Open workspace</button>
+                </nav>
             </header>
 
-            <!-- =========================
-                 WELCOME HERO CARD
-            ========================== -->
-            <section class="welcome-card">
-                <div class="welcome-card-left">
-                    <h1>Welcome Vedant</h1>
-                    <p>Master your curriculum with context-grounded notes, targeted recall quizzes, and structured exam schedules.</p>
-                </div>
-
-                <div class="hero-stats">
-                    <div class="stat-pill">
-                        <span class="stat-label">Streak</span>
-                        <span class="stat-val">5 Days</span>
-                    </div>
-                    <div class="stat-pill">
-                        <span class="stat-label">Doc Context</span>
-                        <span id="docContextStat" class="stat-val">0 Pages</span>
-                    </div>
-                </div>
-
-                <div class="quick-chips-container">
-                    <span class="chip-label">Quick prompts:</span>
-                    <button class="quick-chip" data-prompt="Summarize key engineering formulas from my notes">Formula Sheet</button>
-                    <button class="quick-chip" data-prompt="Explain Dijkstra's algorithm with time complexity">Dijkstra's Algo</button>
-                    <button class="quick-chip" data-prompt="What are the main principles of Object-Oriented Programming?">OOP Principles</button>
-                    <button class="quick-chip" data-prompt="Give me 5 practice interview questions on Data Structures">5 Practice Questions</button>
-                </div>
-            </section>
-
-            <!-- =========================
-                 CHAT CARD
-            ========================== -->
-            <section id="chatSection" class="chat-card">
-
-                <div class="chat-card-header">
-                    <div class="chat-title-group">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                        </svg>
-                        <h2>Study Assistant</h2>
-                    </div>
-
-                    <button id="clearChat" class="clear-btn" title="Clear Conversation">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <polyline points="3 6 5 6 21 6"/>
-                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-                        </svg>
-                        Clear Chat
-                    </button>
-                </div>
-
-                <div id="messages" class="messages">
-                    <div class="message ai">
-                        <p><strong>Welcome back, Vedant.</strong></p>
-                        <p>Ask questions about your coursework, or upload PDF lecture notes in the <strong>Study Notes</strong> tab for grounded citations and practice quizzes.</p>
-                    </div>
-                </div>
-
-                <!-- Input Area -->
-                <div class="input-area">
-                    <div class="input-wrapper">
-                        <input
-                            type="text"
-                            id="prompt"
-                            placeholder="Ask any question about your syllabus or notes..."
-                            autocomplete="off"
-                        >
-                        <span class="shortcut-indicator">Press ↵</span>
-                    </div>
-
-                    <button id="send">
-                        <span>Send</span>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="22" y1="2" x2="11" y2="13"/>
-                            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
-                        </svg>
-                    </button>
-                </div>
-
-            </section>
-
-            <!-- =========================
-                 NOTES CARD
-            ========================== -->
-            <section id="notesSection" class="notes-card" style="display: none;">
-
-                <div class="section-header">
-                    <h2>
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                            <polyline points="14 2 14 8 20 8"/>
-                        </svg>
-                        Study Notes & Documents
-                    </h2>
-                    <p>Upload lecture slides, textbooks, or syllabus documents. Questions and practice quizzes reference your source material directly.</p>
-                </div>
-
-                <div class="upload-area" id="uploadDropzone">
-                    <input type="file" id="pdfUpload" accept=".pdf">
-                    <div class="upload-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                            <polyline points="17 8 12 3 7 8"/>
-                            <line x1="12" y1="3" x2="12" y2="15"/>
-                        </svg>
-                    </div>
-                    <label for="pdfUpload" class="upload-btn">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                            <polyline points="14 2 14 8 20 8"/>
-                        </svg>
-                        Choose PDF File
-                    </label>
-                    <p class="upload-hint">or drag and drop your document here (PDF up to 50MB)</p>
-                    <div id="fileName">No file selected</div>
-                </div>
-
-                <div class="pdf-preview-container">
-                    <div class="pdf-preview-toolbar">
-                        <span>Extracted Document Content</span>
-                        <span id="extractedStats">0 characters</span>
-                    </div>
-                    <div id="pdfPreview" class="pdf-preview">
-Your extracted notes will appear here once uploaded.
-                    </div>
-                </div>
-
-                <div class="notes-actions">
-                    <button id="summarizeBtn" class="notes-action-btn primary">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="21" y1="10" x2="3" y2="10"/>
-                            <line x1="21" y1="6" x2="3" y2="6"/>
-                            <line x1="21" y1="14" x2="3" y2="14"/>
-                            <line x1="21" y1="18" x2="3" y2="18"/>
-                        </svg>
-                        <span>Summarize Notes</span>
-                    </button>
-                    <button id="quizBtn" class="notes-action-btn">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="12" cy="12" r="10"/>
-                            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
-                            <line x1="12" y1="17" x2="12.01" y2="17"/>
-                        </svg>
-                        <span>Generate Quiz</span>
-                    </button>
-                </div>
-
-            </section>
-
-            <!-- =========================
-                 QUIZ CONTAINER
-            ========================== -->
-            <section id="quizSection" class="quiz-container" style="display: none;">
-                <div class="quiz-empty-state">
-                    <div class="quiz-empty-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
-                            <polyline points="14 2 14 8 20 8"/>
-                            <path d="m9 15 2 2 4-4"/>
-                        </svg>
-                    </div>
-                    <h2>Interactive Knowledge Check</h2>
-                    <p>Test your active recall with 5 targeted practice questions generated directly from your uploaded study materials.</p>
-                    <button id="startQuizCtaBtn" class="notes-action-btn primary" style="margin: 0 auto; display: inline-flex;">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <polygon points="5 3 19 12 5 21 5 3"/>
-                        </svg>
-                        Generate Quiz from Notes
-                    </button>
-                </div>
-            </section>
-
-            <!-- =========================
-                 STUDY PLANNER CARD
-            ========================== -->
-            <section id="plannerSection" class="planner-card" style="display: none;">
-
-                <div class="section-header">
-                    <h2>
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
-                            <line x1="16" y1="2" x2="16" y2="6"/>
-                            <line x1="8" y1="2" x2="8" y2="6"/>
-                            <line x1="3" y1="10" x2="21" y2="10"/>
-                        </svg>
-                        Study Planner & Roadmap
-                    </h2>
-                    <p>Create a structured, day-by-day revision schedule customized to your exam date and daily study availability.</p>
-                </div>
-
-                <div class="planner-layout-grid">
-
-                    <!-- Configuration Form -->
-                    <div class="planner-form-container">
-                        <div class="planner-form">
-                            <div class="form-group">
-                                <label for="subject">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/>
-                                    </svg>
-                                    Subject / Course Title
-                                </label>
-                                <input type="text" id="subject" placeholder="e.g. Data Structures & Algorithms">
-                            </div>
-
-                            <div class="form-group">
-                                <label for="examDate">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
-                                        <line x1="16" y1="2" x2="16" y2="6"/>
-                                        <line x1="8" y1="2" x2="8" y2="6"/>
-                                        <line x1="3" y1="10" x2="21" y2="10"/>
-                                    </svg>
-                                    Exam Target Date
-                                </label>
-                                <input type="date" id="examDate">
-                            </div>
-
-                            <div class="form-group">
-                                <label for="topics">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <line x1="8" y1="6" x2="21" y2="6"/>
-                                        <line x1="8" y1="12" x2="21" y2="12"/>
-                                        <line x1="8" y1="18" x2="21" y2="18"/>
-                                        <line x1="3" y1="6" x2="3.01" y2="6"/>
-                                        <line x1="3" y1="12" x2="3.01" y2="12"/>
-                                        <line x1="3" y1="18" x2="3.01" y2="18"/>
-                                    </svg>
-                                    Topics / Chapters (comma-separated)
-                                </label>
-                                <textarea id="topics" placeholder="e.g. Arrays, Linked Lists, Stacks, Queues, Binary Trees, Graphs, Dynamic Programming" rows="4"></textarea>
-                            </div>
-
-                            <div class="form-group">
-                                <label for="priority">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-                                    </svg>
-                                    Study Strategy / Priority
-                                </label>
-                                <select id="priority">
-                                    <option value="balanced">Balanced — Even coverage of all modules</option>
-                                    <option value="high">High Velocity — Exam is very close</option>
-                                    <option value="weak">Defensive — Deep focus on challenging topics</option>
-                                </select>
-                            </div>
-
-                            <div class="form-group">
-                                <label for="studyHours">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <circle cx="12" cy="12" r="10"/>
-                                        <polyline points="12 6 12 12 16 14"/>
-                                    </svg>
-                                    Daily Study Commitment (Hours)
-                                </label>
-                                <input type="number" id="studyHours" placeholder="e.g. 3" min="1" max="12">
-                            </div>
-
-                            <button id="generatePlanBtn" class="planner-btn">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
-                                    <line x1="16" y1="2" x2="16" y2="6"/>
-                                    <line x1="8" y1="2" x2="8" y2="6"/>
-                                    <line x1="3" y1="10" x2="21" y2="10"/>
-                                </svg>
-                                <span>Generate Study Plan</span>
-                            </button>
+            <main>
+                <section class="landing-hero">
+                    <div class="hero-copy">
+                        <h1>Shows its working. Cites your notes.</h1>
+                        <div>
+                            <p>Upload lecture PDFs and get answers laid out the way you’d hand them in: given, find, solution, with the page beside each step.</p>
+                            <button type="button" id="landingUploadBtn" class="btn btn-primary btn-large">Upload a PDF</button>
                         </div>
                     </div>
 
-                    <!-- Output & Roadmap Column -->
-                    <div class="planner-output-column">
-                        <div id="plannerResult" class="planner-result">
-                            <div class="planner-preview-placeholder">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-                                    <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
-                                    <line x1="16" y1="2" x2="16" y2="6"/>
-                                    <line x1="8" y1="2" x2="8" y2="6"/>
-                                    <line x1="3" y1="10" x2="21" y2="10"/>
+                    <div class="hero-sheet pad-grid" role="group" aria-label="Example answer">
+                        <div class="step">
+                            <div class="step-margin">p. 41</div>
+                            <div class="step-body">
+                                <p><strong>Given.</strong> Weighted graph, source A</p>
+                                <svg class="graph" viewBox="0 0 420 220" role="img" aria-label="Weighted graph. The shortest path from A to D runs A, C, B, D with total cost 8.">
+                                    <g class="edge">
+                                        <line x1="40" y1="110" x2="210" y2="40"/>
+                                        <line x1="210" y1="180" x2="380" y2="110"/>
+                                    </g>
+                                    <g class="edge hot">
+                                        <line x1="40" y1="110" x2="210" y2="180"/>
+                                        <line x1="210" y1="180" x2="210" y2="40"/>
+                                        <line x1="210" y1="40" x2="380" y2="110"/>
+                                    </g>
+                                    <g class="vertex">
+                                        <circle cx="40" cy="110" r="21"/><circle cx="210" cy="40" r="21"/>
+                                        <circle cx="210" cy="180" r="21"/><circle cx="380" cy="110" r="21"/>
+                                    </g>
+                                    <g class="label">
+                                        <text x="40" y="116">A</text><text x="210" y="46">B</text>
+                                        <text x="210" y="186">C</text><text x="380" y="116">D</text>
+                                        <text x="112" y="60">4</text><text x="306" y="170">8</text>
+                                        <g class="hot">
+                                            <text x="112" y="170">1</text><text x="230" y="116">2</text><text x="308" y="60">5</text>
+                                        </g>
+                                    </g>
                                 </svg>
-                                <h3>Your Study Plan Roadmap</h3>
-                                <p>Fill in your exam details and click Generate to produce a personalized, structured timetable.</p>
                             </div>
                         </div>
-
-                        <!-- Progress Section -->
-                        <div id="progressSection" class="progress-section" style="display: none;">
-                            <h3>
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <line x1="18" y1="20" x2="18" y2="10"/>
-                                    <line x1="12" y1="20" x2="12" y2="4"/>
-                                    <line x1="6" y1="20" x2="6" y2="14"/>
-                                </svg>
-                                Real-Time Topic Tracker
-                            </h3>
-
-                            <div id="progressContainer"></div>
-
-                            <div class="overall-progress">
-                                <div class="progress-header">
-                                    <span>Curriculum Completion</span>
-                                    <span id="progressPercentage">0%</span>
-                                </div>
-                                <div class="progress-bar">
-                                    <div id="overallProgressBar"></div>
-                                </div>
+                        <div class="step">
+                            <div class="step-margin">p. 42</div>
+                            <div class="step-body"><p><strong>Find.</strong> Cheapest path from A to D</p></div>
+                        </div>
+                        <div class="step">
+                            <div class="step-margin">p. 42</div>
+                            <div class="step-body">
+                                <p><strong>Solution.</strong> Settle the nearest vertex each time</p>
+                                <table>
+                                    <thead><tr><th scope="col">Settle</th><th scope="col">B</th><th scope="col">C</th><th scope="col">D</th></tr></thead>
+                                    <tbody>
+                                        <tr><td>A</td><td>4</td><td>1</td><td>∞</td></tr>
+                                        <tr><td>C</td><td>3</td><td>1</td><td>9</td></tr>
+                                        <tr><td>B</td><td>3</td><td>1</td><td>8</td></tr>
+                                    </tbody>
+                                </table>
+                                <div class="answer-box"><p>A, C, B, D. Cost 8</p></div>
                             </div>
                         </div>
-
                     </div>
+                </section>
 
-                </div>
-
-            </section>
-
-        </main>
-
+                <section class="landing-features">
+                    <div id="landingQuiz">
+                        <h2>Then it checks yours</h2>
+                        <p>Five multiple-choice questions from the PDF you uploaded, marked as soon as you submit.</p>
+                        <p class="mark" aria-label="Example score: 4 out of 5">4 / 5</p>
+                    </div>
+                    <div id="landingPlan">
+                        <h2>And schedules the rest</h2>
+                        <p>Exam date, topics and hours go in. A day-by-day revision timetable comes out, and you track each topic as you go.</p>
+                        <svg class="timeline" viewBox="0 0 420 60" aria-hidden="true">
+                            <rect class="done" x="4" y="12" width="103" height="18"/>
+                            <rect class="now" x="107" y="12" width="156" height="18"/>
+                            <rect class="next" x="264" y="13" width="151" height="16"/>
+                            <path d="M4 46H416M4 38V54M107 38V54M210 38V54M313 38V54M416 38V54"/>
+                        </svg>
+                    </div>
+                </section>
+            </main>
+        </div>
     </div>
 
     <!-- =========================
-         JAVASCRIPT LIBRARIES & LOGIC
+         WORKSPACE
     ========================== -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <div id="workspace" class="workspace" hidden>
+
+        <aside class="rail">
+            <button type="button" id="openLandingBtn" class="brand" title="Back to the front page">StudyMate</button>
+
+            <nav class="tabs" aria-label="Workspace">
+                <button type="button" id="chatNav" class="tab active">Assistant</button>
+                <button type="button" id="notesNav" class="tab">Notes</button>
+                <button type="button" id="quizNav" class="tab">Quiz</button>
+                <button type="button" id="plannerNav" class="tab">Planner</button>
+            </nav>
+
+            <button type="button" class="text-btn rail-theme" data-theme-toggle>Dark mode</button>
+        </aside>
+
+        <main class="sheet pad-grid">
+
+            <!-- Title block: filled from the planner and the uploaded PDF -->
+            <dl class="title-block">
+                <div class="wide"><dt>Course</dt><dd id="fieldCourse">Not set</dd></div>
+                <div class="wide"><dt>Source</dt><dd id="docContextStat">No PDF yet</dd></div>
+                <div><dt>Exam</dt><dd id="fieldExam">Not set</dd></div>
+                <div><dt>Topics done</dt><dd id="fieldProgress">0%</dd></div>
+            </dl>
+
+            <!-- ASSISTANT -->
+            <section id="chatSection" class="chat" aria-label="Assistant">
+                <div id="messages" class="messages" aria-live="polite">
+                    <div class="message user"><h1>What are you working on?</h1></div>
+                    <div class="message ai">
+                        <div class="step">
+                            <div class="step-margin"></div>
+                            <div class="step-body">
+                                <p>Ask about your coursework. Upload a lecture PDF in <button type="button" class="link-btn" data-open="notes">Notes</button> and answers will show the page they came from in this margin.</p>
+                                <ul class="starters">
+                                    <li><button type="button" class="link-btn quick-chip" data-prompt="Summarize key engineering formulas from my notes">Make a formula sheet from my notes</button></li>
+                                    <li><button type="button" class="link-btn quick-chip" data-prompt="Explain Dijkstra's algorithm with time complexity">Explain Dijkstra’s algorithm</button></li>
+                                    <li><button type="button" class="link-btn quick-chip" data-prompt="What are the main principles of Object-Oriented Programming?">What are the principles of OOP?</button></li>
+                                    <li><button type="button" class="link-btn quick-chip" data-prompt="Give me 5 practice interview questions on Data Structures">Give me 5 data structures questions</button></li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="ask-bar">
+                    <label for="prompt" class="sr-only">Ask a question</label>
+                    <input type="text" id="prompt" placeholder="Ask a question" autocomplete="off">
+                    <button type="button" id="send" class="btn btn-primary">Solve</button>
+                    <button type="button" id="clearChat" class="btn">Clear</button>
+                </div>
+            </section>
+
+            <!-- NOTES -->
+            <section id="notesSection" class="panel" hidden>
+                <div class="panel-head">
+                    <h1>Notes</h1>
+                    <p>Upload slides, a textbook chapter or your syllabus. Answers and quizzes are drawn from it.</p>
+                </div>
+
+                <div class="panel-body">
+                    <div class="dropzone" id="uploadDropzone">
+                        <input type="file" id="pdfUpload" accept=".pdf" class="sr-only">
+                        <label for="pdfUpload" class="btn btn-primary">Choose a PDF</label>
+                        <p>or drop it here</p>
+                        <p id="fileName" role="status">No file selected</p>
+                    </div>
+
+                    <div class="notes-actions">
+                        <button type="button" id="summarizeBtn" class="btn">Summarize notes</button>
+                        <button type="button" id="quizBtn" class="btn">Generate quiz</button>
+                    </div>
+
+                    <div class="extract">
+                        <div class="extract-head">
+                            <h2>Extracted text</h2>
+                            <span id="extractedStats">0 characters</span>
+                        </div>
+                        <div id="pdfPreview" class="extract-text" tabindex="0">Your extracted notes will appear here once uploaded.</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- QUIZ -->
+            <section id="quizSection" class="quiz" aria-label="Quiz" hidden>
+                <div class="panel-head">
+                    <h1>Quiz</h1>
+                    <p>Five multiple-choice questions, written from the PDF you uploaded.</p>
+                </div>
+                <div class="panel-body">
+                    <button type="button" id="startQuizCtaBtn" class="btn btn-primary">Generate quiz from notes</button>
+                </div>
+            </section>
+
+            <!-- PLANNER -->
+            <section id="plannerSection" class="panel" hidden>
+                <div class="panel-head">
+                    <h1>Planner</h1>
+                    <p>Get a day-by-day revision timetable that ends on your exam date.</p>
+                </div>
+
+                <div class="planner">
+                    <div class="planner-form">
+                        <div class="field">
+                            <label for="subject">Course</label>
+                            <input type="text" id="subject" placeholder="Data Structures &amp; Algorithms">
+                        </div>
+                        <div class="field">
+                            <label for="examDate">Exam date</label>
+                            <input type="date" id="examDate">
+                        </div>
+                        <div class="field">
+                            <label for="topics">Topics, separated by commas</label>
+                            <textarea id="topics" rows="4" placeholder="Arrays, Linked Lists, Stacks, Queues, Binary Trees, Graphs"></textarea>
+                        </div>
+                        <div class="field">
+                            <label for="priority">Strategy</label>
+                            <select id="priority">
+                                <option value="balanced">Balanced coverage</option>
+                                <option value="high">Exam is close</option>
+                                <option value="weak">Weak topics first</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="studyHours">Hours per day</label>
+                            <input type="number" id="studyHours" placeholder="3" min="1" max="12">
+                        </div>
+                        <button type="button" id="generatePlanBtn" class="btn btn-primary">Generate study plan</button>
+                    </div>
+
+                    <div class="planner-output">
+                        <div id="progressSection" class="progress">
+                            <h2>Topics <span id="progressPercentage">0%</span></h2>
+                            <div class="bar"><div id="overallProgressBar"></div></div>
+                            <div id="progressContainer"></div>
+                        </div>
+                        <div id="plannerResult">
+                            <p class="empty-note">Your timetable will appear here.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-    <script src="landing-3d.js"></script>
     <script src="script.js"></script>
 
 </body>

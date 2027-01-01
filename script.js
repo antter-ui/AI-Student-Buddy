@@ -1,15 +1,28 @@
 // ===============================
+// ASSISTANT INSTRUCTIONS
+// ===============================
+
+const SYSTEM_PROMPT = `You are a helpful AI study assistant for engineering students.
+
+When study notes are provided, answer questions using those notes.
+
+If the answer cannot be found in the provided notes, clearly say that the information is not available in the uploaded notes.
+
+Lay out academic answers as worked solutions. Start every step with a level-2 Markdown heading:
+- For problems to solve: ## Given, ## Find, ## Solution, ## Answer
+- For concepts and explanations: ## Idea, ## Explanation, ## Example, ## Answer
+Skip a step when it adds nothing. Keep ## Answer to one or two short sentences.
+For greetings and small talk, reply in plain text without headings.`;
+
+
+// ===============================
 // CHAT MEMORY
 // ===============================
 
 let conversation = [
     {
         role: "system",
-        content: `You are a helpful AI study assistant for engineering students.
-
-When study notes are provided, answer questions using those notes.
-
-If the answer cannot be found in the provided notes, clearly say that the information is not available in the uploaded notes.`
+        content: SYSTEM_PROMPT
     }
 ];
 
@@ -524,43 +537,170 @@ const queryWords = query
 
 
 // ===============================
+// WORKED-SOLUTION LAYOUT
+// ===============================
+
+// Opens the Notes tab at one page of the uploaded PDF.
+function openSourcePage(pageNumber) {
+
+    const pageData =
+        pdfPages.find(page => page.page === pageNumber);
+
+    if (!pageData) {
+        return;
+    }
+
+    showSection(notesSection, notesNav);
+
+    pdfPreview.innerText =
+        `Page ${pageNumber}\n\n${pageData.text}`;
+
+    pdfPreview.scrollTop = 0;
+    pdfPreview.closest(".extract").scrollIntoView({ block: "start" });
+}
+
+function createStep(pages) {
+
+    const step = document.createElement("div");
+    step.className = "step";
+
+    const margin = document.createElement("div");
+    margin.className = "step-margin";
+
+    pages.forEach(page => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "page-ref";
+        button.textContent = `p. ${page}`;
+        button.setAttribute("aria-label", `Open page ${page} of your notes`);
+        button.addEventListener("click", () => openSourcePage(page));
+        margin.appendChild(button);
+    });
+
+    const body = document.createElement("div");
+    body.className = "step-body";
+
+    step.append(margin, body);
+
+    return { step, margin, body };
+}
+
+// Splits an answer at its headings. Each step becomes a ruled row with the
+// pages it cites in the margin. Only pages that were really retrieved are
+// shown; any the model left uncited go beside the first step.
+function renderAnswer(element, text, sourcePages = []) {
+
+    element.replaceChildren();
+
+    if (typeof marked === "undefined") {
+        const { step, body } = createStep(sourcePages);
+        const paragraph = document.createElement("p");
+        paragraph.style.whiteSpace = "pre-wrap";
+        paragraph.textContent = text;
+        body.appendChild(paragraph);
+        element.appendChild(step);
+        return;
+    }
+
+    const sections = [];
+
+    marked.lexer(text).forEach(token => {
+        if (token.type === "heading" && token.depth <= 3) {
+            sections.push({ title: token.text, raw: "" });
+        } else if (sections.length > 0) {
+            sections[sections.length - 1].raw += token.raw;
+        } else if (token.raw.trim() !== "") {
+            sections.push({ title: "", raw: token.raw });
+        }
+    });
+
+    // "[p. 4]", "[p. 4, 7]" and "[Page 4]" all count as citations
+    const citation = /\s*\[(?:pp?\.?|pages?)\s*(\d+(?:\s*(?:,|and|&)\s*(?:pp?\.?\s*)?\d+)*)\]/gi;
+
+    sections.forEach(section => {
+        const cited = new Set();
+        const collect = (match, numbers) => {
+            numbers.match(/\d+/g).forEach(number => cited.add(Number(number)));
+            return "";
+        };
+        section.title = section.title.replace(citation, collect).trim();
+        section.raw = section.raw.replace(citation, collect);
+        section.pages = sourcePages.filter(page => cited.has(page));
+    });
+
+    if (sections.length > 0) {
+        const citedAnywhere = new Set(sections.flatMap(section => section.pages));
+        sections[0].pages = sourcePages.filter(
+            page => sections[0].pages.includes(page) || !citedAnywhere.has(page)
+        );
+    }
+
+    sections.forEach(section => {
+        const { step, margin, body } = createStep(section.pages);
+
+        if (/^(final )?answer\W*$/i.test(section.title)) {
+            margin.prepend("Answer");
+            const box = document.createElement("div");
+            box.className = "answer-box";
+            box.innerHTML = marked.parse(section.raw);
+            body.appendChild(box);
+        } else {
+            body.innerHTML =
+                (section.title ? marked.parse(`### ${section.title}`) : "") +
+                marked.parse(section.raw);
+        }
+
+        element.appendChild(step);
+    });
+}
+
+// One plain line, for progress and errors.
+function showStatus(element, text) {
+    const { step, body } = createStep([]);
+    const paragraph = document.createElement("p");
+    paragraph.textContent = text;
+    body.appendChild(paragraph);
+    element.replaceChildren(step);
+}
+
+
+// ===============================
 // TYPING EFFECT
 // ===============================
 
-function typeMessage(element, text, onComplete = null) {
+function typeMessage(element, text, sourcePages = []) {
 
-    let index = 0;
+    const finish = () => renderAnswer(element, text, sourcePages);
 
-    const speed = text.length > 1000 ? 1 : 5;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        finish();
+        return;
+    }
 
-    element.textContent = "";
+    // Written out in about a second, whatever the length
+    const charsPerTick = Math.max(3, Math.ceil(text.length / 35));
+    let length = 0;
 
     const interval = setInterval(() => {
 
-        element.textContent =
-            text.slice(0, index + 1);
+        length += charsPerTick;
 
-        index++;
+        // Keep following the answer only while the reader is at the bottom
+        const following =
+            messages.scrollHeight - messages.scrollTop - messages.clientHeight < 80;
 
-        messages.scrollTop =
-            messages.scrollHeight;
-
-        if (index >= text.length) {
-
+        if (length >= text.length) {
             clearInterval(interval);
-
-            if (typeof marked !== "undefined") {
-                element.innerHTML = marked.parse(text);
-            } else {
-                element.textContent = text;
-            }
-
-            if (typeof onComplete === "function") {
-                onComplete();
-            }
+            finish();
+        } else {
+            renderAnswer(element, text.slice(0, length));
         }
 
-    }, speed);
+        if (following) {
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+    }, 30);
 }
 
 
@@ -619,8 +759,7 @@ async function sendMessage() {
     aiMessage.className =
         "message ai";
 
-    aiMessage.innerText =
-        "Thinking...";
+    showStatus(aiMessage, "Working it out...");
 
     messages.appendChild(
         aiMessage
@@ -713,7 +852,7 @@ console.log("====================================");
 
             const retrievedText =
     relevantChunks
-        .map(chunk => chunk.text.slice(0, 1500))
+        .map(chunk => `[Page ${chunk.page}]\n${chunk.text.slice(0, 1500)}`)
         .join("\n\n");
 
 
@@ -732,6 +871,8 @@ IMPORTANT:
 - Do not invent information.
 - If the answer cannot be found in these retrieved sections,
   clearly say that the information is not available in the uploaded notes.
+- Each section below starts with its page number. Cite the page a step relies on
+  at the end of that step's heading, like this: ## Solution [p. 12]
 
 Retrieved study notes:
 
@@ -835,75 +976,7 @@ in the uploaded notes.
         // DISPLAY AI RESPONSE
         // ===============================
 
-        typeMessage(aiMessage, aiResponse, () => {
-
-    // ===============================
-    // SHOW PDF SOURCES
-    // ===============================
-
-    if (
-        pdfChunks.length > 0 &&
-        sourcePages.length > 0
-    ) {
-
-        const sourceContainer =
-            document.createElement("div");
-
-        sourceContainer.className =
-            "pdf-sources";
-
-        sourceContainer.innerHTML = `
-            <div class="sources-title">
-                📄 Sources
-            </div>
-
-            <div class="source-pages">
-                ${sourcePages.map(page => `
-                    <button
-                        type="button"
-                        class="source-page-btn"
-                        data-page="${page}"
-                    >
-                        Page ${page}
-                    </button>
-                `).join("")}
-            </div>
-        `;
-
-        aiMessage.appendChild(sourceContainer);
-
-        sourceContainer
-            .querySelectorAll(".source-page-btn")
-            .forEach(button => {
-
-                button.addEventListener(
-                    "click",
-                    function () {
-
-                        const pageNumber =
-                            Number(this.dataset.page);
-
-                        const pageData =
-                            pdfPages.find(
-                                page =>
-                                    page.page === pageNumber
-                            );
-
-                        if (pageData) {
-
-                            pdfPreview.innerText =
-                                `📄 Page ${pageNumber}\n\n${pageData.text}`;
-
-                            pdfPreview.scrollIntoView({
-                                behavior: "smooth",
-                                block: "start"
-                            });
-                        }
-                    }
-                );
-            });
-    }
-});
+        typeMessage(aiMessage, aiResponse, sourcePages);
 
 
         // Save AI response
@@ -921,8 +994,7 @@ in the uploaded notes.
             error
         );
 
-        aiMessage.innerText =
-            "Error: " + error.message;
+        showStatus(aiMessage, "Error: " + error.message);
     }
 }
 
@@ -958,27 +1030,20 @@ promptInput.addEventListener(
 // CLEAR CHAT
 // ===============================
 
+const welcomeMarkup = messages.innerHTML;
+
 clearChatButton.addEventListener(
     "click",
     function () {
 
-        messages.innerHTML = `
-            <div class="message ai">
-                <p><strong>Hi Vedant! 👋</strong> Conversation cleared.</p>
-                <p>Ask me anything about your studies or upload notes in Study Notes for grounded citations!</p>
-            </div>
-        `;
+        messages.innerHTML = welcomeMarkup;
 
         conversation = [
 
             {
                 role: "system",
 
-                content: `You are a helpful AI study assistant for engineering students.
-
-When study notes are provided, answer questions using those notes.
-
-If the answer cannot be found in the provided notes, clearly say that the information is not available in the uploaded notes.`
+                content: SYSTEM_PROMPT
             }
 
         ];
@@ -1021,7 +1086,7 @@ pdfUpload.addEventListener(
         ) {
 
             fileName.innerText =
-                "❌ Please select a PDF file.";
+                "That isn’t a PDF. Please choose a PDF file.";
 
             pdfText = "";
             pdfChunks = [];
@@ -1036,7 +1101,7 @@ pdfUpload.addEventListener(
         // ===============================
 
         fileName.innerText =
-            "📖 Reading " +
+            "Reading " +
             file.name +
             "...";
 
@@ -1139,7 +1204,7 @@ pdfChunks =
             // ===============================
 
             fileName.innerText =
-                `✅ ${file.name} loaded (${pdf.numPages} pages)`;
+                `${file.name}, ${pdf.numPages} pages`;
 
 
             // ===============================
@@ -1151,7 +1216,7 @@ pdfChunks =
             ) {
 
                 pdfPreview.innerText =
-                    "⚠️ No selectable text was found in this PDF. It may be a scanned/image-based PDF.";
+                    "No selectable text was found in this PDF. It may be a scanned/image-based PDF.";
 
             } else {
 
@@ -1176,7 +1241,7 @@ pdfChunks =
 
             const docContextStat = document.getElementById("docContextStat");
             const extractedStats = document.getElementById("extractedStats");
-            if (docContextStat) docContextStat.textContent = `${pdfPages.length} Pages`;
+            if (docContextStat) docContextStat.textContent = `${file.name}, ${pdfPages.length} pages`;
             if (extractedStats) extractedStats.textContent = `${pdfText.length.toLocaleString()} chars (${pdfText.split(/\s+/).filter(Boolean).length} words)`;
 
         }
@@ -1194,14 +1259,14 @@ pdfChunks =
             pdfEmbeddings = [];
 
             fileName.innerText =
-                "❌ Could not read this PDF.";
+                "Could not read this PDF.";
 
             pdfPreview.innerText =
                 "Something went wrong while reading the PDF.";
 
             const docContextStat = document.getElementById("docContextStat");
             const extractedStats = document.getElementById("extractedStats");
-            if (docContextStat) docContextStat.textContent = `0 Pages`;
+            if (docContextStat) docContextStat.textContent = "No PDF yet";
             if (extractedStats) extractedStats.textContent = `0 characters`;
         }
 
@@ -1233,8 +1298,10 @@ summarizeBtn.addEventListener(
             true;
 
         summarizeBtn.innerText =
-            "⏳ Summarizing...";
+            "Summarizing...";
 
+
+        showSection(chatSection, chatNav);
 
         const userMessage =
             document.createElement("div");
@@ -1243,7 +1310,7 @@ summarizeBtn.addEventListener(
             "message user";
 
         userMessage.innerText =
-            "✨ Summarize my uploaded notes.";
+            "Summarize my uploaded notes.";
 
         messages.appendChild(
             userMessage
@@ -1256,8 +1323,7 @@ summarizeBtn.addEventListener(
         aiMessage.className =
             "message ai";
 
-        aiMessage.innerText =
-            "Reading your notes...";
+        showStatus(aiMessage, "Reading your notes...");
 
         messages.appendChild(
             aiMessage
@@ -1370,8 +1436,7 @@ ${pdfText}`
                 error
             );
 
-            aiMessage.innerText =
-                "Error: " + error.message;
+            showStatus(aiMessage, "Error: " + error.message);
         }
 
 
@@ -1381,7 +1446,7 @@ ${pdfText}`
                 false;
 
             summarizeBtn.innerText =
-                "✨ Summarize Notes";
+                "Summarize notes";
         }
 
     }
@@ -1423,12 +1488,14 @@ quizBtn.addEventListener(
             true;
 
         quizBtn.innerText =
-            "⏳ Generating...";
+            "Generating...";
 
+
+        showSection(quizSection, quizNav);
 
         quizContainer.innerHTML = `
             <div class="loading">
-                🧠 Creating your quiz...
+                Writing your questions...
             </div>
         `;
 
@@ -1594,7 +1661,7 @@ ${pdfText}`
 
             quizContainer.innerHTML = `
                 <div class="loading">
-                    ❌ ${error.message}
+                    ${error.message}
                 </div>
             `;
         }
@@ -1606,7 +1673,7 @@ ${pdfText}`
                 false;
 
             quizBtn.innerText =
-                "📝 Generate Quiz";
+                "Generate quiz";
         }
 
     }
@@ -1682,9 +1749,9 @@ function showQuestion() {
                             <button
                                 type="button"
                                 id="previousBtn"
-                                class="quiz-control-btn"
+                                class="btn"
                             >
-                                ← Previous
+                                Previous
                             </button>
                         `
 
@@ -1702,9 +1769,9 @@ function showQuestion() {
                             <button
                                 type="button"
                                 id="nextBtn"
-                                class="quiz-control-btn"
+                                class="btn"
                             >
-                                Next →
+                                Next
                             </button>
                         `
 
@@ -1712,9 +1779,9 @@ function showQuestion() {
                             <button
                                 type="button"
                                 id="submitQuizBtn"
-                                class="quiz-control-btn"
+                                class="btn"
                             >
-                                Submit Quiz
+                                Submit quiz
                             </button>
                         `
                 }
@@ -1915,12 +1982,12 @@ function calculateQuizScore() {
         <div class="quiz-result">
 
             <h2>
-                🎯 Quiz Complete!
+                Marked
             </h2>
 
-            <h1>
+            <p class="mark">
                 ${score} / ${currentQuiz.length}
-            </h1>
+            </p>
 
             <p>
                 Score: ${percentage}%
@@ -1929,9 +1996,9 @@ function calculateQuizScore() {
             <button
                 type="button"
                 id="retryQuizBtn"
-                class="quiz-control-btn"
+                class="btn"
             >
-                🔄 Try Again
+                Try again
             </button>
 
         </div>
@@ -2009,7 +2076,7 @@ async function generateStudyPlan() {
         true;
 
     generatePlanBtn.textContent =
-        "🤖 Generating Plan...";
+        "Generating plan...";
 
 
     plannerResult.innerHTML = `
@@ -2138,7 +2205,7 @@ Priority rules:
 
         plannerResult.innerHTML = `
             <div class="plan-output">
-                <strong>❌ Error:</strong>
+                <strong>Error:</strong>
                 ${error.message}
             </div>
         `;
@@ -2151,7 +2218,7 @@ Priority rules:
             false;
 
         generatePlanBtn.textContent =
-            "🤖 Generate Study Plan";
+            "Generate study plan";
     }
 
 }
@@ -2248,6 +2315,7 @@ function createProgressTracker() {
                     <select
                         class="progress-select"
                         data-topic="${index}"
+                        aria-label="Progress"
                     >
 
                         <option value="0">
@@ -2263,16 +2331,6 @@ function createProgressTracker() {
                         </option>
 
                     </select>
-
-                </div>
-
-
-                <div class="topic-progress-bar">
-
-                    <div
-                        class="topic-progress-fill"
-                        id="topicProgress${index}"
-                    ></div>
 
                 </div>
 
@@ -2318,40 +2376,11 @@ function createProgressTracker() {
             );
 
 
-            updateTopicProgress(
-                index,
-                topicProgress[topic]
-            );
-
         }
     );
 
 
     updateProgress();
-
-}
-
-
-// ===============================
-// UPDATE TOPIC PROGRESS
-// ===============================
-
-function updateTopicProgress(
-    index,
-    value
-) {
-
-    const progressBar =
-        document.getElementById(
-            `topicProgress${index}`
-        );
-
-
-    if (progressBar) {
-
-        progressBar.style.width =
-            `${value}%`;
-    }
 
 }
 
@@ -2406,6 +2435,18 @@ function updateProgress() {
     }
 
 
+    const fieldProgress =
+        document.getElementById(
+            "fieldProgress"
+        );
+
+    if (fieldProgress) {
+
+        fieldProgress.textContent =
+            `${average}%`;
+    }
+
+
     if (overallProgressBar) {
 
         overallProgressBar.style.width =
@@ -2428,34 +2469,21 @@ const chatSection = document.getElementById("chatSection");
 const notesSection = document.getElementById("notesSection");
 const quizSection = document.getElementById("quizSection");
 const plannerSection = document.getElementById("plannerSection");
-const activeSectionBreadcrumb = document.getElementById("activeSectionBreadcrumb");
 
 function showSection(section, activeButton) {
-    chatSection.style.display = "none";
-    notesSection.style.display = "none";
-    quizSection.style.display = "none";
-    plannerSection.style.display = "none";
+    [chatSection, notesSection, quizSection, plannerSection].forEach(item => {
+        item.hidden = item !== section;
+    });
 
-    chatNav.classList.remove("active");
-    notesNav.classList.remove("active");
-    quizNav.classList.remove("active");
-    plannerNav.classList.remove("active");
-
-    if (section === chatSection) {
-        section.style.display = "flex";
-        if (activeSectionBreadcrumb) activeSectionBreadcrumb.textContent = "Study Assistant";
-    } else if (section === notesSection) {
-        section.style.display = "block";
-        if (activeSectionBreadcrumb) activeSectionBreadcrumb.textContent = "Study Notes";
-    } else if (section === quizSection) {
-        section.style.display = "block";
-        if (activeSectionBreadcrumb) activeSectionBreadcrumb.textContent = "Quiz Arena";
-    } else if (section === plannerSection) {
-        section.style.display = "block";
-        if (activeSectionBreadcrumb) activeSectionBreadcrumb.textContent = "Study Planner";
-    }
-
-    activeButton.classList.add("active");
+    [chatNav, notesNav, quizNav, plannerNav].forEach(button => {
+        const isActive = button === activeButton;
+        button.classList.toggle("active", isActive);
+        if (isActive) {
+            button.setAttribute("aria-current", "page");
+        } else {
+            button.removeAttribute("aria-current");
+        }
+    });
 }
 
 // Chat
@@ -2484,74 +2512,94 @@ showSection(chatSection, chatNav);
 // ===============================
 // THEME SWITCHER
 // ===============================
-const themeToggleBtn = document.getElementById("themeToggleBtn");
-const themeMoonIcon = document.getElementById("themeMoonIcon");
-const themeSunIcon = document.getElementById("themeSunIcon");
-const landingThemeToggle = document.getElementById("landingThemeToggle");
-const openLandingBtn = document.getElementById("openLandingBtn");
+const themeToggles = document.querySelectorAll("[data-theme-toggle]");
 
 function applyTheme(theme) {
     document.documentElement.setAttribute("data-theme", theme);
-    try {
-        localStorage.setItem("studymate_theme", theme);
-    } catch (e) {}
-
-    const isLight = theme === "light";
-    if (themeMoonIcon) themeMoonIcon.style.display = isLight ? "none" : "block";
-    if (themeSunIcon) themeSunIcon.style.display = isLight ? "block" : "none";
-
-    if (landingThemeToggle) {
-        const landingMoon = landingThemeToggle.querySelector(".theme-moon");
-        const landingSun = landingThemeToggle.querySelector(".theme-sun");
-        if (landingMoon) landingMoon.style.display = isLight ? "none" : "block";
-        if (landingSun) landingSun.style.display = isLight ? "block" : "none";
-    }
-
-    if (window.StudyMate3D && typeof window.StudyMate3D.updateTheme === "function") {
-        window.StudyMate3D.updateTheme(theme);
-    }
-}
-
-const savedTheme = localStorage.getItem("studymate_theme") || "dark";
-applyTheme(savedTheme);
-
-function toggleThemeMode() {
-    const currentTheme = document.documentElement.getAttribute("data-theme") || "dark";
-    const nextTheme = currentTheme === "dark" ? "light" : "dark";
-    applyTheme(nextTheme);
-}
-
-if (themeToggleBtn) {
-    themeToggleBtn.addEventListener("click", toggleThemeMode);
-}
-
-if (landingThemeToggle) {
-    landingThemeToggle.addEventListener("click", (e) => {
-        e.stopPropagation();
-        toggleThemeMode();
+    themeToggles.forEach(button => {
+        button.textContent = theme === "dark" ? "Light mode" : "Dark mode";
     });
 }
 
-if (openLandingBtn) {
-    openLandingBtn.addEventListener("click", () => {
-        if (window.StudyMate3D && typeof window.StudyMate3D.exit === "function") {
-            window.StudyMate3D.exit();
-        }
+applyTheme(document.documentElement.getAttribute("data-theme") || "light");
+
+themeToggles.forEach(button => {
+    button.addEventListener("click", () => {
+        const next =
+            document.documentElement.getAttribute("data-theme") === "dark"
+                ? "light"
+                : "dark";
+        applyTheme(next);
+        try {
+            localStorage.setItem("studymate_pad_theme", next);
+        } catch (e) {}
     });
-}
+});
 
 // ===============================
-// QUICK PROMPTS CHIPS
+// LANDING PAGE / WORKSPACE
 // ===============================
-document.querySelectorAll(".quick-chip").forEach(chip => {
-    chip.addEventListener("click", () => {
-        const prompt = chip.getAttribute("data-prompt");
-        if (prompt && promptInput) {
-            showSection(chatSection, chatNav);
-            promptInput.value = prompt;
-            promptInput.focus();
-        }
+const landingPage = document.getElementById("landingPage");
+const workspace = document.getElementById("workspace");
+
+function setWorkspaceOpen(isOpen) {
+    landingPage.hidden = isOpen;
+    workspace.hidden = !isOpen;
+    window.scrollTo(0, 0);
+}
+
+document.getElementById("openWorkspaceBtn").addEventListener("click", () => {
+    setWorkspaceOpen(true);
+    promptInput.focus();
+});
+
+document.getElementById("landingUploadBtn").addEventListener("click", () => {
+    setWorkspaceOpen(true);
+    showSection(notesSection, notesNav);
+    pdfUpload.focus();
+});
+
+document.getElementById("openLandingBtn").addEventListener("click", () => {
+    setWorkspaceOpen(false);
+});
+
+// ===============================
+// TITLE BLOCK (course and exam come from the planner)
+// ===============================
+function syncTitleBlock() {
+    document.getElementById("fieldCourse").textContent =
+        subjectInput.value.trim() || "Not set";
+
+    // Noon keeps the date from shifting a day in any time zone
+    document.getElementById("fieldExam").textContent =
+        examDateInput.value
+            ? new Date(`${examDateInput.value}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })
+            : "Not set";
+}
+
+[[subjectInput, "studymate_course"], [examDateInput, "studymate_exam"]].forEach(([input, key]) => {
+    input.value = localStorage.getItem(key) || "";
+    input.addEventListener("input", () => {
+        localStorage.setItem(key, input.value);
+        syncTitleBlock();
     });
+});
+
+syncTitleBlock();
+updateProgress();
+
+// ===============================
+// STARTER PROMPTS (also after the chat is cleared)
+// ===============================
+messages.addEventListener("click", event => {
+    const starter = event.target.closest(".quick-chip");
+
+    if (starter) {
+        promptInput.value = starter.dataset.prompt;
+        promptInput.focus();
+    } else if (event.target.closest('[data-open="notes"]')) {
+        showSection(notesSection, notesNav);
+    }
 });
 
 // ===============================
