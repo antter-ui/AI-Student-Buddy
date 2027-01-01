@@ -24,6 +24,7 @@ const accountMessage = document.getElementById("accountMessage");
 const accountSubmit = document.getElementById("accountSubmit");
 const accountSwitch = document.getElementById("accountSwitch");
 const accountForgot = document.getElementById("accountForgot");
+const accountGoogle = document.getElementById("accountGoogle");
 const saveStatus = document.getElementById("saveStatus");
 
 // Runs a query and returns its rows, or throws
@@ -399,6 +400,27 @@ const accountModes = {
 };
 
 let accountMode = "login";
+let googleReady = false;
+
+// The Google button appears once Google is switched on in Supabase
+async function checkGoogle() {
+
+    if (googleReady) {
+        return;
+    }
+
+    try {
+        const response = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
+            headers: { apikey: SUPABASE_KEY }
+        });
+        const settings = await response.json();
+        googleReady = settings.external?.google === true;
+        accountGoogle.hidden =
+            !googleReady || (accountMode !== "login" && accountMode !== "signup");
+    } catch (error) {
+        console.error("Login settings error:", error);
+    }
+}
 
 function showAccountMessage(text) {
     accountMessage.textContent = text;
@@ -416,6 +438,7 @@ function setAccountMode(mode) {
     accountSwitch.textContent = switchText;
     accountSwitch.hidden = !switchTo;
     accountForgot.hidden = mode !== "login";
+    accountGoogle.hidden = !googleReady || (mode !== "login" && mode !== "signup");
 
     const needsEmail = mode !== "password";
     const needsPassword = mode !== "forgot";
@@ -447,6 +470,7 @@ function openAccount() {
         listWork().catch(error => showAccountMessage("Couldn’t load your work: " + error.message));
     } else {
         setAccountMode("login");
+        checkGoogle();
     }
 
     if (!accountDialog.open) {
@@ -514,6 +538,55 @@ accountForm.addEventListener("submit", async event => {
     }
 });
 
+// Google's page replaces this one, so unsaved work is set aside until the
+// student comes back.
+accountGoogle.addEventListener("click", async () => {
+
+    if (isAnswering) {
+        showAccountMessage("Wait for the answer to finish first.");
+        return;
+    }
+
+    accountGoogle.disabled = true;
+    showAccountMessage("");
+
+    try {
+        sessionStorage.setItem("studymate_away", JSON.stringify({
+            messages: conversation.slice(1),
+            quiz: quizFinished ? currentQuiz : [],
+            answers: userAnswers
+        }));
+        await run(db.auth.signInWithOAuth({
+            provider: "google",
+            options: { redirectTo: location.origin + location.pathname }
+        }));
+    } catch (error) {
+        showAccountMessage(explainAuthError(error));
+    } finally {
+        accountGoogle.disabled = false;
+    }
+});
+
+function bringBackWork() {
+
+    const away = sessionStorage.getItem("studymate_away");
+
+    if (!away) {
+        return;
+    }
+    sessionStorage.removeItem("studymate_away");
+
+    const { messages: chat, quiz, answers } = JSON.parse(away);
+
+    if (chat.length > 0) {
+        showSavedChat(chat);
+    }
+    if (quiz.length > 0) {
+        showSavedQuiz(quiz, answers);
+    }
+    setWorkspaceOpen(true);
+}
+
 accountSwitch.addEventListener("click", () => setAccountMode(accountModes[accountMode].switchTo));
 accountForgot.addEventListener("click", () => setAccountMode("forgot"));
 document.getElementById("accountClose").addEventListener("click", () => accountDialog.close());
@@ -546,8 +619,12 @@ function showAccountState() {
 
 if (db) {
 
-    // A link from an email that has expired or was already used
-    const linkError = new URLSearchParams(location.hash.slice(1)).get("error_description");
+    // An email link that has expired, or a Google login that was cancelled
+    const linkError = [location.hash.slice(1), location.search]
+        .map(part => new URLSearchParams(part))
+        .find(part => part.has("error_description"));
+
+    bringBackWork();
 
     db.auth.onAuthStateChange((event, session) => {
 
@@ -577,6 +654,10 @@ if (db) {
     if (linkError) {
         history.replaceState(null, "", location.pathname);
         openAccount();
-        showAccountMessage(`${linkError}. Ask for a new link.`);
+        showAccountMessage(
+            linkError.get("error_code") === "otp_expired"
+                ? "That link has expired or was already used. Ask for a new one."
+                : `Login didn’t finish: ${linkError.get("error_description")}`
+        );
     }
 }

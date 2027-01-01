@@ -494,6 +494,7 @@ pre { max-width: 100%; margin: 0; padding: 16px 20px; border-radius: 16px; backg
 .account footer span { min-width: 0; overflow-wrap: anywhere; }
 .account form { display: flex; flex-direction: column; gap: 16px; margin-top: 10px; }
 .account form .text-btn { align-self: center; min-height: 32px; }
+.google { display: inline-flex; align-items: center; justify-content: center; gap: 12px; }
 .account small { color: var(--soft); font-size: 16px; }
 #accountMessage:not(:empty) { margin-top: 14px; padding: 12px 18px; border-radius: 18px; background: #ffd950; color: #1c1b1f; }
 .saved-row { display: flex; align-items: center; gap: 14px; }
