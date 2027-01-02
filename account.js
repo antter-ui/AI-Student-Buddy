@@ -106,12 +106,14 @@ function saveMessages(chat, newMessages) {
 
         // Anything that failed to save before is tried again here
         const batch = [...saved.unsaved];
+        await Promise.all(batch.map(message => message.note?.saving));
 
         await run(db.from("messages").insert(batch.map(message => ({
             chat_id: saved.id,
             role: message.role,
             content: message.content.slice(0, 50000),
-            pages: message.pages ?? []
+            pages: message.pages ?? [],
+            note_id: message.note?.id ?? null
         }))));
         saved.unsaved.splice(0, batch.length);
     }));
@@ -187,7 +189,90 @@ function savePlan() {
     }));
 }
 
+// The search index is a list of 1,536 numbers for each part of a PDF. Each
+// number is stored as one byte, which hardly changes the search results.
+function packVectors(vectors) {
+    return vectors.map(vector => {
+        const peak = vector.reduce((most, value) => Math.max(most, Math.abs(value)), 0) || 1;
+        return btoa(String.fromCharCode(
+            ...vector.map(value => Math.round(value / peak * 127) & 255)
+        ));
+    }).join(",");
+}
+
+function unpackVectors(text) {
+    return text
+        ? text.split(",").map(part =>
+            Array.from(atob(part), letter => letter.charCodeAt(0) << 24 >> 24))
+        : [];
+}
+
+// Saves the loaded PDF's text. Adding the same PDF again reuses the saved one.
+function saveNotes() {
+
+    const note = currentNote;
+
+    if (!account || !note || note.id || pdfText.trim() === "") {
+        return;
+    }
+
+    // The database can't hold these two kinds of broken character
+    const pages = pdfPages.map(page => {
+        const text = page.text.replaceAll("\u0000", "");
+        return { page: page.page, text: text.toWellFormed?.() ?? text };
+    });
+
+    note.saving = (async () => {
+        try {
+            const data = new TextEncoder().encode(JSON.stringify(pages));
+            const digest = await crypto.subtle.digest("SHA-256", data);
+            const hash = Array.from(new Uint8Array(digest), byte =>
+                byte.toString(16).padStart(2, "0")).join("");
+
+            const existing = await run(db.from("notes")
+                .select("id")
+                .eq("hash", hash)
+                .maybeSingle());
+
+            note.id = (existing ?? await run(db.from("notes")
+                .insert({
+                    name: note.name.slice(0, 200),
+                    hash,
+                    pages,
+                    page_count: pages.length
+                })
+                .select("id")
+                .single())).id;
+
+            if (note === currentNote) {
+                describeNotes();
+                saveIndex();
+            }
+        } catch (error) {
+            console.error("Save PDF error:", error);
+            if (note === currentNote) {
+                fileName.textContent += `. Not saved: ${error.message}`;
+            }
+        }
+    })();
+}
+
+// The index arrives after the text, so it is added to the saved PDF later
+function saveIndex() {
+
+    if (!account || !currentNote?.id || pdfEmbeddings.length === 0) {
+        return;
+    }
+
+    run(db.from("notes")
+        .update({ vectors: packVectors(pdfEmbeddings) })
+        .eq("id", currentNote.id)
+    ).catch(error => console.error("Save index error:", error));
+}
+
 // script.js announces finished work with these events
+document.addEventListener("studymate:notes", saveNotes);
+document.addEventListener("studymate:index", saveIndex);
 document.addEventListener("studymate:messages", event =>
     saveMessages(event.detail.chat, event.detail.messages));
 document.addEventListener("studymate:quiz", saveQuiz);
@@ -202,16 +287,37 @@ document.addEventListener("studymate:progress", savePlan);
 // BRINGING WORK BACK
 // ===============================
 
+// Opens a saved PDF, unless another one was added while it was loading
+async function openNote(id) {
+
+    const before = uploadId;
+    const row = await run(db.from("notes")
+        .select("id, name, pages, vectors")
+        .eq("id", id)
+        .single());
+
+    if (before !== uploadId) {
+        throw new Error("another PDF was opened.");
+    }
+    showSavedNotes({ id: row.id, name: row.name }, row.pages, unpackVectors(row.vectors));
+}
+
+// Shows a chat and returns the id of the PDF it used last, if any
 async function openChat(id) {
 
     const rows = await run(db.from("messages")
-        .select("role, content, pages")
+        .select("role, content, pages, note_id")
         .eq("chat_id", id)
         .order("id", { ascending: false })
         .limit(200));
 
-    const chat = showSavedChat(rows.reverse());
+    const chat = showSavedChat(rows.reverse().map(({ note_id, ...message }) => ({
+        ...message,
+        note: note_id ? { id: note_id } : null
+    })));
     savedChats.set(chat, { id, unsaved: [], queue: Promise.resolve() });
+
+    return rows.findLast(row => row.note_id)?.note_id ?? null;
 }
 
 async function openQuiz(id) {
@@ -235,6 +341,7 @@ async function restoreWork() {
 
     const owner = account.id;
 
+    saveNotes();
     if (conversation.length > 1) {
         saveMessages(conversation, conversation.slice(1));
     }
@@ -247,16 +354,24 @@ async function restoreWork() {
         .order("created_at", { ascending: false })
         .limit(1));
 
-    const [chats, quizzes, plans] = await Promise.all(
-        ["chats", "quizzes", "plans"].map(latest)
+    const [chats, quizzes, plans, notes] = await Promise.all(
+        ["chats", "quizzes", "plans", "notes"].map(latest)
     );
 
     // Never replace something the student has started in the meantime
     const isSame = () => account?.id === owner;
     const tasks = [];
 
+    const restoreNote = async id => {
+        if (id && isSame() && !currentNote && !isReadingPdf) {
+            await openNote(id).catch(error => console.error("Open PDF error:", error));
+        }
+    };
+
     if (isSame() && chats[0] && conversation.length === 1 && !isAnswering) {
-        tasks.push(openChat(chats[0].id));
+        tasks.push(openChat(chats[0].id).then(used => restoreNote(used ?? notes[0]?.id)));
+    } else {
+        tasks.push(restoreNote(notes[0]?.id));
     }
     if (isSame() && quizzes[0] && currentQuiz.length === 0 && !quizBtn.disabled) {
         tasks.push(openQuiz(quizzes[0].id));
@@ -336,10 +451,11 @@ async function listWork() {
     const newest = (table, columns) => run(db.from(table)
         .select(columns)
         .order("created_at", { ascending: false })
-        .limit(20));
+        .limit(30));
     const remove = (table, id) => run(db.from(table).delete().eq("id", id));
 
-    const [chats, quizzes, plans] = await Promise.all([
+    const [notes, chats, quizzes, plans] = await Promise.all([
+        newest("notes", "id, name, page_count, created_at"),
         newest("chats", "id, title, created_at"),
         newest("quizzes", "id, title, score, total, created_at"),
         newest("plans", "id, course, exam_date, created_at")
@@ -355,6 +471,21 @@ async function listWork() {
         list.replaceChildren(...rows);
     };
 
+    fill("savedNotes", notes.map(note => savedRow(
+        note.name,
+        `${note.page_count} ${note.page_count === 1 ? "page" : "pages"}`,
+        async () => {
+            await openNote(note.id);
+            showSection(notesSection, notesNav);
+        },
+        async () => {
+            await remove("notes", note.id);
+            if (currentNote?.id === note.id) {
+                clearNotes();
+            }
+        }
+    )), "Add a PDF in Notes to keep it here.");
+
     fill("savedChats", chats.map(chat => savedRow(
         chat.title,
         day(chat.created_at),
@@ -362,8 +493,11 @@ async function listWork() {
             if (isAnswering) {
                 throw new Error("wait for the answer to finish first.");
             }
-            await openChat(chat.id);
+            const used = await openChat(chat.id);
             showSection(chatSection, chatNav);
+            if (used && used !== currentNote?.id && !isReadingPdf) {
+                await openNote(used);
+            }
         },
         async () => {
             await remove("chats", chat.id);
@@ -569,11 +703,29 @@ accountGoogle.addEventListener("click", async () => {
     showAccountMessage("");
 
     try {
-        sessionStorage.setItem("studymate_away", JSON.stringify({
-            messages: conversation.slice(1),
+        const away = {
+            messages: conversation.slice(1).map(message => ({
+                ...message,
+                note: null,
+                usesNotes: Boolean(message.note) && message.note === currentNote
+            })),
             quiz: quizFinished ? currentQuiz : [],
             answers: userAnswers
-        }));
+        };
+
+        try {
+            sessionStorage.setItem("studymate_away", JSON.stringify({
+                ...away,
+                notes: currentNote && {
+                    name: currentNote.name,
+                    pages: pdfPages,
+                    vectors: packVectors(pdfEmbeddings)
+                }
+            }));
+        } catch (error) {
+            // A very long PDF doesn't fit and has to be added again
+            sessionStorage.setItem("studymate_away", JSON.stringify(away));
+        }
         await run(db.auth.signInWithOAuth({
             provider: "google",
             options: { redirectTo: location.origin + location.pathname }
@@ -594,10 +746,17 @@ function bringBackWork() {
     }
     sessionStorage.removeItem("studymate_away");
 
-    const { messages: chat, quiz, answers } = JSON.parse(away);
+    const { messages: chat, quiz, answers, notes } = JSON.parse(away);
+
+    if (notes) {
+        showSavedNotes({ id: null, name: notes.name }, notes.pages, unpackVectors(notes.vectors));
+    }
 
     if (chat.length > 0) {
-        showSavedChat(chat);
+        showSavedChat(chat.map(message => ({
+            ...message,
+            note: message.usesNotes ? currentNote : null
+        })));
     }
     if (quiz.length > 0) {
         showSavedQuiz(quiz, answers);
@@ -610,7 +769,7 @@ accountForgot.addEventListener("click", () => setAccountMode("forgot"));
 document.getElementById("accountClose").addEventListener("click", () => accountDialog.close());
 
 document.getElementById("logOutBtn").addEventListener("click", async () => {
-    await Promise.all([planQueue, savedChats.get(conversation)?.queue]);
+    await Promise.all([planQueue, currentNote?.saving, savedChats.get(conversation)?.queue]);
 
     if (saveStatus.textContent && !confirm("Some of your work isn’t saved yet and will be lost. Log out anyway?")) {
         return;

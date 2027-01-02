@@ -77,6 +77,10 @@ let pdfPages = [];
 let pdfChunks = [];
 let pdfEmbeddings = [];
 
+// The loaded PDF: { id, name }. The id is set once it is saved to an account.
+let currentNote = null;
+let isReadingPdf = false;
+
 // ===============================
 // PDF TEXT CHUNKING
 // ===============================
@@ -439,7 +443,7 @@ function renderMarkdown(text) {
 
 // Shows an answer with the pages it cites as buttons underneath. Only pages
 // that were really retrieved are shown, and none when the answer cites none.
-function renderAnswer(element, text, sourcePages = [], id = uploadId) {
+function renderAnswer(element, text, sourcePages = [], note = null) {
 
     const cited = new Set();
 
@@ -474,13 +478,30 @@ function renderAnswer(element, text, sourcePages = [], id = uploadId) {
         button.type = "button";
         button.className = "pill page-ref";
         button.textContent = `Page ${page}`;
-        button.addEventListener("click", () => {
-            // The page belongs to the PDF that was loaded for this answer
-            if (id === uploadId) {
+        button.addEventListener("click", async () => {
+
+            const isLoaded = note && currentNote &&
+                (note === currentNote || (note.id && note.id === currentNote.id));
+
+            if (isLoaded) {
                 openSourcePage(page);
-            } else {
+                return;
+            }
+
+            // Another PDF: bring it back if it is saved
+            button.disabled = true;
+
+            try {
+                if (!note?.id) {
+                    throw new Error("This PDF was not saved.");
+                }
+                button.textContent = "Opening...";
+                await openNote(note.id);
+                openSourcePage(page);
+                button.textContent = `Page ${page}`;
+                button.disabled = false;
+            } catch (error) {
                 button.textContent = `Page ${page} (older PDF)`;
-                button.disabled = true;
             }
         });
         list.appendChild(button);
@@ -506,11 +527,11 @@ function setBuddyThinking(isThinking) {
 // TYPING EFFECT
 // ===============================
 
-function typeMessage(element, text, sourcePages = []) {
+function typeMessage(element, text, sourcePages = [], note = null) {
 
     setBuddyThinking(false);
 
-    const finish = () => renderAnswer(element, text, sourcePages);
+    const finish = () => renderAnswer(element, text, sourcePages, note);
 
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
         finish();
@@ -564,6 +585,9 @@ async function sendMessage() {
     // "Clear chat" swaps in a new list, so a late answer can't leak into it
     const chat = conversation;
 
+    // The PDF this answer comes from, even if another is added meanwhile
+    const note = currentNote;
+
     const userMessage = document.createElement("div");
     userMessage.className = "message user";
     userMessage.innerText = text;
@@ -582,24 +606,23 @@ async function sendMessage() {
         // The rules, the recent conversation, then the question with its notes
         const answer = await askAI([
             chat[0],
-            ...chat.slice(1).slice(-20),
+            ...chat.slice(1).slice(-20).map(({ role, content }) => ({ role, content })),
             { role: "user", content: prompt }
         ]);
 
-        chat.push(
+        const newMessages = [
             { role: "user", content: text },
-            { role: "assistant", content: answer }
-        );
+            {
+                role: "assistant",
+                content: answer,
+                pages: sourcePages,
+                note: sourcePages.length > 0 ? note : null
+            }
+        ];
 
-        typeMessage(aiMessage, answer, sourcePages);
-
-        announce("messages", {
-            chat,
-            messages: [
-                { role: "user", content: text },
-                { role: "assistant", content: answer, pages: sourcePages }
-            ]
-        });
+        chat.push(...newMessages);
+        typeMessage(aiMessage, answer, sourcePages, note);
+        announce("messages", { chat, messages: newMessages });
 
     } catch (error) {
 
@@ -730,22 +753,21 @@ clearChatButton.addEventListener(
 );
 
 
-// Puts a saved chat back on screen and carries on from it. Its page buttons
-// belong to a PDF that isn't loaded any more.
+// Puts a saved chat back on screen and carries on from it
 function showSavedChat(savedMessages) {
 
     const chat = [
         { role: "system", content: SYSTEM_PROMPT },
-        ...savedMessages.map(({ role, content }) => ({ role, content }))
+        ...savedMessages
     ];
 
-    messages.replaceChildren(...savedMessages.map(({ role, content, pages }) => {
+    messages.replaceChildren(...savedMessages.map(({ role, content, pages, note }) => {
         const element = document.createElement("div");
         element.className = role === "user" ? "message user" : "message ai";
         if (role === "user") {
             element.textContent = content;
         } else {
-            renderAnswer(element, content, pages, null);
+            renderAnswer(element, content, pages, note);
         }
         return element;
     }));
@@ -776,20 +798,19 @@ pdfUpload.addEventListener("change", async () => {
     // Only the newest upload may change the page
     const id = ++uploadId;
 
-    pdfText = "";
-    pdfPages = [];
-    pdfChunks = [];
-    pdfEmbeddings = [];
+    unloadNotes();
     currentQuiz = [];
     quizFailed = false;
 
     if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) {
+        isReadingPdf = false;
         fileName.innerText = "That isn’t a PDF. Please choose a PDF file.";
         refreshReader();
         syncSideTiles();
         return;
     }
 
+    isReadingPdf = true;
     fileName.innerText = `Reading ${file.name}...`;
     refreshReader("Reading your PDF...");
     syncSideTiles();
@@ -818,16 +839,11 @@ pdfUpload.addEventListener("change", async () => {
             return;
         }
 
-        pdfPages = pages;
-        pdfText = pages.map(page => page.text).join("\n\n");
-        pdfChunks = createPDFChunks(pages);
+        loadNotes({ id: null, name: file.name }, pages);
 
-        fileName.innerText =
-            `${file.name}, ${pages.length} ${pages.length === 1 ? "page" : "pages"}`;
-        refreshReader(
-            "I couldn’t find any text in this PDF. It may be a scan or a set of images."
-        );
-        syncSideTiles();
+        if (pdfText.trim() !== "") {
+            announce("notes");
+        }
 
     } catch (error) {
 
@@ -847,21 +863,82 @@ pdfUpload.addEventListener("change", async () => {
         // Lets the same file be chosen again
         if (id === uploadId) {
             pdfUpload.value = "";
+            isReadingPdf = false;
         }
     }
+
+    indexNotes();
+});
+
+function unloadNotes() {
+    currentNote = null;
+    pdfText = "";
+    pdfPages = [];
+    pdfChunks = [];
+    pdfEmbeddings = [];
+}
+
+function describeNotes() {
+    const pages = `${pdfPages.length} ${pdfPages.length === 1 ? "page" : "pages"}`;
+    fileName.innerText =
+        `${currentNote.name}, ${pages}${currentNote.id ? ", saved" : ""}`;
+}
+
+// Makes a PDF's pages the ones to read, ask about and be quizzed on
+function loadNotes(note, pages, embeddings = []) {
+
+    currentNote = note;
+    pdfPages = pages;
+    pdfText = pages.map(page => page.text).join("\n\n");
+    pdfChunks = createPDFChunks(pages);
+    pdfEmbeddings = embeddings;
+
+    describeNotes();
+    refreshReader(
+        "I couldn’t find any text in this PDF. It may be a scan or a set of images."
+    );
+    syncSideTiles();
+}
+
+// Shows a PDF from the student's saved work
+function showSavedNotes(note, pages, embeddings) {
+
+    uploadId++;
+    isReadingPdf = false;
+    loadNotes(note, pages, embeddings);
+
+    // The index can be missing if it failed when the PDF was added
+    if (pdfEmbeddings.length !== pdfChunks.length) {
+        indexNotes();
+    }
+}
+
+// Empties the Notes tab, after the loaded PDF is deleted
+function clearNotes() {
+    uploadId++;
+    unloadNotes();
+    fileName.innerText = "or drop one here";
+    refreshReader();
+    syncSideTiles();
+}
+
+async function indexNotes() {
+
+    const note = currentNote;
 
     // The notes are ready to use now. The search index improves chat answers
     // when it arrives; without it, chat searches by keyword.
     try {
         const embeddings = await generatePDFEmbeddings(pdfChunks);
 
-        if (id === uploadId) {
+        if (note === currentNote) {
             pdfEmbeddings = embeddings;
+            announce("index");
         }
     } catch (error) {
         console.error("Search index unavailable, using keywords:", error);
     }
-});
+}
 
 
 // ===============================

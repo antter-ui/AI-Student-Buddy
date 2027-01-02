@@ -21,7 +21,7 @@ StudyMate AI helps students ask academic questions, upload and search their note
 | Quiz Scoring | Calculate scores and percentages after quiz submission, with retry support. |
 | Study Planner | Generate day-by-day revision schedules from exam dates, topics, priorities, and available study hours. |
 | Progress Tracking | Track topic completion and overall study-plan progress. |
-| Accounts and Saved Work | Sign in to keep chats, quiz results, and plans, and open them on any device. |
+| Accounts and Saved Work | Sign in to keep PDFs, chats, quiz results, and plans, and open them on any device. |
 | Theme Support | Switch between dark and light themes. |
 | Responsive Interface | Use the dashboard on desktop, laptop, tablet, and mobile screens. |
 
@@ -215,7 +215,7 @@ The key stays on the server. The browser calls `/api/chat` and `/api/embeddings`
 
 Accounts and saved work use [Supabase](https://supabase.com/). To use your own project:
 
-1. Run `supabase/schema.sql` in the Supabase SQL Editor. Row Level Security limits each student to their own rows.
+1. Run `supabase/schema.sql`, then `supabase/notes.sql`, in the Supabase SQL Editor. Row Level Security limits each student to their own rows.
 2. Under **Authentication > URL Configuration**, set the Site URL and add every address the app runs on to the Redirect URLs.
 3. Put your Project URL and publishable key at the top of `account.js`. Both are public by design. Never put a secret key there.
 
@@ -245,7 +245,7 @@ Add `OPENROUTER_API_KEY` under **Settings > Environment Variables**, for both Pr
 
 ## Privacy and Data Handling
 
-PDF files are processed in the browser using PDF.js. The application extracts text from uploaded documents and uses relevant retrieved content for AI processing. The basic workflow does not require permanent server-side PDF storage, and embeddings are retained only for the active browser session. For signed-in students, chats, quiz results, and plans are stored in Supabase.
+PDF files are processed in the browser using PDF.js. The application extracts text from uploaded documents and uses relevant retrieved content for AI processing. The basic workflow does not require permanent server-side PDF storage, and embeddings are retained only for the active browser session. For signed-in students, the text of PDFs, chats, quiz results, and plans are stored in Supabase. The PDF file itself is never stored.
 
 Users should avoid uploading confidential, personal, or sensitive documents to an AI-enabled application unless the application's data-handling and provider policies have been reviewed.
 
@@ -265,7 +265,7 @@ if (!response.ok) {
 
 ## Current Limitations
 
-PDF processing is limited to text that PDF.js can extract, so scanned or image-only PDFs may require OCR. Embeddings are stored only during the active browser session, large PDFs may require optimization, and AI output depends on the availability and behavior of the selected model and API provider.
+PDF processing is limited to text that PDF.js can extract, so scanned or image-only PDFs may require OCR. For guests, notes and embeddings last only for the browser session. Large PDFs may require optimization, and AI output depends on the availability and behavior of the selected model and API provider.
 
 ## Future Improvements
 
