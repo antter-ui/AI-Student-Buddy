@@ -1119,7 +1119,10 @@ function parseQuiz(text) {
                 ? "ABCD".indexOf(item.answer.toUpperCase())
                 : Number(item?.answer ?? NaN),
             explanation: item?.explanation || "",
-            topic: typeof item?.topic === "string" ? item.topic.trim().slice(0, 60) : ""
+            // The AI mixes several kinds of hyphen and space, which would split a topic
+            topic: typeof item?.topic === "string"
+                ? item.topic.replace(/[\u2010-\u2013]/g, "-").replace(/\s+/g, " ").trim().slice(0, 60)
+                : ""
         }))
         .filter(item =>
             typeof item.question === "string" &&
