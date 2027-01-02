@@ -1084,6 +1084,15 @@ let userAnswers = [];
 let quizFinished = false;
 let quizFailed = false;
 
+// What the quiz on screen practises: { topic, asked }, or null for all the notes
+let quizFocus = null;
+
+// The PDF the quiz on screen was written from
+let quizNote = null;
+
+// Topics from earlier quizzes, so the same idea keeps the same name
+let quizTopics = [];
+
 // Reads the model's questions and drops any that could not be answered.
 function parseQuiz(text) {
 
@@ -1109,7 +1118,8 @@ function parseQuiz(text) {
             answer: /^[A-D]$/i.test(item?.answer)
                 ? "ABCD".indexOf(item.answer.toUpperCase())
                 : Number(item?.answer ?? NaN),
-            explanation: item?.explanation || ""
+            explanation: item?.explanation || "",
+            topic: typeof item?.topic === "string" ? item.topic.trim().slice(0, 60) : ""
         }))
         .filter(item =>
             typeof item.question === "string" &&
@@ -1123,9 +1133,13 @@ function parseQuiz(text) {
 // GENERATE QUIZ
 // ===============================
 
-quizBtn.addEventListener(
-    "click",
-    async function () {
+quizBtn.addEventListener("click", () => generateQuiz());
+
+async function generateQuiz(focus = null) {
+
+        if (quizBtn.disabled) {
+            return;
+        }
 
         if (
             pdfText.trim() === ""
@@ -1140,6 +1154,7 @@ quizBtn.addEventListener(
 
 
         const id = uploadId;
+        const note = currentNote;
 
         quizBtn.disabled =
             true;
@@ -1152,10 +1167,34 @@ quizBtn.addEventListener(
 
         currentQuiz = [];
         quizFailed = false;
-        showQuizCover("Writing your questions...", "This takes a few seconds.");
+        quizFocus = focus;
+        showQuizCover(
+            "Writing your questions...",
+            focus ? `Five on ${focus.topic}, coming up.` : "This takes a few seconds."
+        );
 
 
         try {
+
+            const names = [...new Set([...Object.keys(topicProgress), ...quizTopics])].slice(0, 40);
+
+            // In a long PDF, practice uses the parts about its topic
+            const parts = focus && pdfText.length > NOTES_LIMIT
+                ? await findSemanticRelevantChunks(focus.topic, 20)
+                : [];
+            const notes = parts.length > 0
+                ? parts.map(part => part.text).join("\n\n")
+                : notesForAI();
+
+            const request = focus
+                ? `Create a 5-question quiz that practises one topic: ${focus.topic}. Every question must be about it and answerable from the notes.
+
+Ask something new. These were asked before:
+${focus.asked.map(question => `- ${question}`).join("\n")}`
+                : `Create a 5-question quiz from these study notes.${names.length > 0 ? `
+
+These topics already have a name: ${names.join("; ")}
+Use that exact name only when it is the same topic. Give any other topic its own name.` : ""}`;
 
             const quizMessages = [
 
@@ -1171,6 +1210,7 @@ Each question must contain:
 - Four options
 - One correct answer. The other three must be clearly wrong, so avoid "which is NOT" questions.
 - A short explanation
+- The topic it tests, named in 1 to 4 words, such as "Binary trees". Questions on the same idea share one name.
 
 Return ONLY valid JSON. Write maths in plain text or Unicode, never LaTeX.
 
@@ -1186,7 +1226,8 @@ Use exactly this format:
             "Option D"
         ],
         "answer": 0,
-        "explanation": "Short explanation"
+        "explanation": "Short explanation",
+        "topic": "Topic name"
     }
 ]
 
@@ -1200,9 +1241,11 @@ The answer must be the number:
                 {
                     role: "user",
 
-                    content: `Create a 5-question quiz from these study notes:
+                    content: `${request}
 
-${notesForAI()}`
+Study notes:
+
+${notes}`
                 }
 
             ];
@@ -1224,7 +1267,13 @@ ${notesForAI()}`
                 return;
             }
 
+            if (focus) {
+                quiz.forEach(question => question.topic = focus.topic);
+                focus.asked.push(...quiz.map(question => question.question));
+            }
+
             currentQuiz = quiz;
+            quizNote = note;
 
             currentQuestion =
                 0;
@@ -1268,9 +1317,7 @@ ${notesForAI()}`
 
             syncSideTiles();
         }
-
-    }
-);
+}
 
 
 // ===============================
@@ -1296,7 +1343,7 @@ function showQuizCover(title, text, buttonLabel = "") {
         if (pdfText.trim() === "") {
             showSection(notesSection, notesNav);
         } else {
-            quizBtn.click();
+            generateQuiz(quizFailed ? quizFocus : null);
         }
     });
 }
@@ -1665,7 +1712,7 @@ function calculateQuizScore() {
 
 
     document.getElementById("newQuizBtn")
-        .addEventListener("click", () => quizBtn.click());
+        .addEventListener("click", () => generateQuiz(quizFocus));
 
 
     // ===============================
@@ -1699,8 +1746,10 @@ function calculateQuizScore() {
 
 
 // Shows a finished quiz from the student's saved work
-function showSavedQuiz(questions, answers) {
+function showSavedQuiz(questions, answers, note = null) {
     currentQuiz = questions;
+    quizFocus = null;
+    quizNote = note;
     userAnswers = answers;
     currentQuestion = 0;
     quizFailed = false;
@@ -2078,20 +2127,22 @@ const chatNav = document.getElementById("chatNav");
 const notesNav = document.getElementById("notesNav");
 const quizNav = document.getElementById("quizNav");
 const plannerNav = document.getElementById("plannerNav");
+const progressNav = document.getElementById("progressNav");
 
 const chatSection = document.getElementById("chatSection");
 const notesSection = document.getElementById("notesSection");
 const quizSection = document.getElementById("quizSection");
 const plannerSection = document.getElementById("plannerSection");
+const progressPage = document.getElementById("progressPage");
 
 function showSection(section, activeButton) {
     syncSideTiles();
 
-    [chatSection, notesSection, quizSection, plannerSection].forEach(item => {
+    [chatSection, notesSection, quizSection, plannerSection, progressPage].forEach(item => {
         item.hidden = item !== section;
     });
 
-    [chatNav, notesNav, quizNav, plannerNav].forEach(button => {
+    [chatNav, notesNav, quizNav, plannerNav, progressNav].forEach(button => {
         const isActive = button === activeButton;
         button.classList.toggle("active", isActive);
         if (isActive) {

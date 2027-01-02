@@ -21,6 +21,7 @@ StudyMate AI helps students ask academic questions, upload and search their note
 | Quiz Scoring | Calculate scores and percentages after quiz submission, with retry support. |
 | Study Planner | Generate day-by-day revision schedules from exam dates, topics, priorities, and available study hours. |
 | Progress Tracking | Track topic completion and overall study-plan progress. |
+| Progress | See quiz scores over time and the topics that need practice, with a new quiz on any topic in one click. |
 | Accounts and Saved Work | Sign in to keep PDFs, chats, quiz results, and plans, and open them on any device. |
 | Theme Support | Switch between dark and light themes. |
 | Responsive Interface | Use the dashboard on desktop, laptop, tablet, and mobile screens. |
@@ -159,6 +160,7 @@ StudyMate-AI/
 ├── style.css        # Themes, layout, responsive styling, and animations
 ├── script.js        # Chat, PDF processing, RAG, quizzes, planning, and progress logic
 ├── account.js       # Login and saved chats, quizzes, and plans (Supabase)
+├── progress.js      # Quiz scores over time and weak topics
 ├── supabase/        # Database tables and privacy rules
 ├── api/             # Serverless routes that call OpenRouter
 ├── serve.js         # Local server, including the API routes

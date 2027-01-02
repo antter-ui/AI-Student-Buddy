@@ -1,7 +1,8 @@
 /* ==========================================================================
    StudyMate: Buddy
    Big flat colour tiles, one friendly typeface, a page-shaped mascot.
-   Each tab owns a colour: Ask is sky, Notes red, Quiz sun, Plan pink.
+   Each tab owns a colour: Ask is sky, Notes red, Quiz sun, Plan pink,
+   Progress mint.
    The landing page fills its tiles with the full colour (--tone). The workspace
    uses a pale wash (neutral in dark mode) for large areas, and full colour only on small things.
    ========================================================================== */
@@ -18,6 +19,10 @@
     --sky: #8ccbff;
     --sun: #ffd950;
     --pink: #ffbbd8;
+    --mint: #a4e6bd;
+    --line: #1f8a4c;
+    --track: #d9f2e2;
+    --grid: #e4e4ea;
     --canvas: #f4f4f7;
     --right: #bdeecb;
     --wrong: #ffc9bd;
@@ -39,6 +44,10 @@
     --sky: #1c4c75;
     --sun: #7d5200;
     --pink: #7a2e53;
+    --mint: #1f5b36;
+    --line: #35a866;
+    --track: #26402f;
+    --grid: #34333d;
     --canvas: #1d1c23;
     --right: #1f5b36;
     --wrong: #84301d;
@@ -91,6 +100,7 @@ a { color: inherit; }
 .sky { --tone: var(--sky); --wash: var(--sky-wash); --pop: #8ccbff; }
 .sun { --tone: var(--sun); --wash: var(--sun-wash); --pop: #ffd950; }
 .pink { --tone: var(--pink); --wash: var(--pink-wash); --pop: #ffbbd8; }
+.mint { --tone: var(--mint); --pop: #a4e6bd; }
 .tile.red, .tile.sky, .tile.sun, .tile.pink { background: var(--tone); }
 .tile h2 { font-size: 30px; }
 .push { margin-top: auto; }
@@ -514,13 +524,86 @@ pre { max-width: 100%; margin: 0; padding: 16px 20px; border-radius: 16px; backg
 
 /* ---------- Small screens ---------- */
 
+/* ---------- Progress ---------- */
+
+.progress-page { align-self: stretch; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 20px; }
+.progress-page h2 { font-size: 26px; }
+.progress-total { display: flex; flex-direction: column; justify-content: space-between; gap: 20px; padding: 36px 36px 0; overflow: hidden; }
+.progress-total h1 { font-size: 60px; font-weight: 900; line-height: .95; }
+.progress-total p { margin-top: 14px; font-size: 20px; font-weight: 500; }
+.progress-total .buddy { align-self: flex-end; width: 130px; }
+
+.scores { display: flex; flex-direction: column; }
+.chart { position: relative; height: 190px; margin: 26px 54px 10px 50px; }
+.chart-line { position: absolute; left: -50px; right: 0; height: 0; line-height: 0; color: var(--soft); font-size: 15px; }
+.chart-line::after { content: ""; position: absolute; left: 50px; right: 0; border-top: 1px solid var(--grid); }
+.chart-plot { position: absolute; inset: 0; touch-action: pan-y; }
+.chart-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.chart-plot polyline { fill: none; stroke: var(--line); stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; }
+.chart-dot {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--line);
+    box-shadow: 0 0 0 2px var(--card);
+    transform: translate(-50%, -50%);
+}
+.chart-dot.on { width: 14px; height: 14px; }
+.chart-end { position: absolute; left: calc(100% + 12px); line-height: 0; font-weight: 700; }
+.chart-guide { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--soft); pointer-events: none; }
+.chart-tip {
+    position: absolute;
+    top: 0;
+    display: flex;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 14px;
+    background: var(--solid);
+    color: var(--on-solid);
+    font-size: 16px;
+    white-space: nowrap;
+    pointer-events: none;
+}
+.chart-tip.below { top: auto; bottom: 8px; }
+.chart-days { display: flex; justify-content: space-between; margin: 0 54px 0 50px; color: var(--soft); font-size: 15px; }
+.scores-table { margin-top: 16px; }
+.scores-table summary { cursor: pointer; font-weight: 600; }
+.scores-table table { width: 100%; margin-top: 10px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.scores-table :is(th, td) { padding: 8px 0; border-top: 1px solid var(--grid); text-align: left; }
+
+.topics { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
+.topics ul { padding: 0; list-style: none; }
+.topics small { color: var(--soft); font-size: 16px; }
+.topics-message { font-weight: 600; }
+.topics-message:empty { display: none; }
+.topic { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) 120px auto; align-items: center; gap: 8px 20px; padding: 14px 0; }
+.topic + .topic { border-top: 2px solid var(--quiet); }
+.topic-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.topic-name h3 { font-size: 20px; overflow-wrap: anywhere; }
+.topic .verdict { padding: 2px 12px; font-size: 16px; }
+.topic .btn { min-height: 46px; padding: 0 22px; }
+.meter { height: 12px; border-radius: 6px; background: var(--track); overflow: hidden; }
+.meter span { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--line); }
+
 @media (max-width: 1000px) {
+    .progress-page { grid-template-columns: minmax(0, 1fr); }
+    .progress-total { flex-direction: row; align-items: flex-end; }
+    .progress-total > div { padding-bottom: 36px; }
+    .progress-total .buddy { flex: none; }
     .notes { grid-template-columns: minmax(0, 1fr); align-content: start; }
     .notes .actions { flex-direction: row; }
     .notes .actions .btn { flex: 1 1 auto; }
     .dropzone .buddy { width: 120px; }
     .ask { grid-template-columns: minmax(0, 1fr); }
     .side { display: none; }
+}
+
+@media (max-width: 920px) {
+    .bar { gap: 12px 16px; padding: 0 4px; }
+    .bar-end { gap: 0 14px; }
+    .tabs { gap: 5px; }
+    .tab { padding: 0 13px; }
 }
 
 @media (max-width: 760px) {
@@ -536,8 +619,8 @@ pre { max-width: 100%; margin: 0; padding: 16px 20px; border-radius: 16px; backg
     .bar { flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 0 4px; }
     .bar-end { gap: 0 14px; }
     .bar-end .text-btn { font-size: 17px; }
-    .tabs { order: 3; flex: 1 0 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-    .tab { min-height: 44px; padding: 0 4px; }
+    .tabs { order: 3; flex: 1 0 100%; display: grid; grid-template-columns: repeat(5, auto); gap: 5px; }
+    .tab { min-height: 44px; padding: 0 4px; font-size: 17px; }
 
     .chat { padding: 0 0 4px; border-radius: 28px; }
     .chat-buddy { top: auto; bottom: 4px; right: 24px; width: 40px; }
@@ -559,6 +642,16 @@ pre { max-width: 100%; margin: 0; padding: 16px 20px; border-radius: 16px; backg
     .reader-text { font-size: 18px; }
     .reader-text.empty { padding: 24px 0; }
     .card { padding: 20px; border-radius: 24px; }
+    .progress-page { gap: 12px; }
+    .progress-total { padding: 26px 22px 0; }
+    .progress-total h1 { font-size: 44px; }
+    .progress-total p { font-size: 18px; }
+    .progress-total > div { padding-bottom: 26px; }
+    .progress-total .buddy { width: 84px; }
+    .topic { grid-template-columns: minmax(0, 1fr) auto; }
+    .topic .meter { grid-row: 2; }
+    .topic-score { grid-area: 2 / 2; }
+    .topic .btn { grid-row: 1; grid-column: 2; }
     .quiz-question > p { font-size: 27px; }
     .quiz-cover { gap: 0; padding: 28px 24px 0; }
     .quiz-cover > div { padding-bottom: 20px; }

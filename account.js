@@ -119,6 +119,8 @@ function saveMessages(chat, newMessages) {
     }));
 }
 
+let quizSaving = Promise.resolve();
+
 function saveQuiz() {
 
     if (!account || !quizFinished || currentQuiz.length === 0) {
@@ -133,7 +135,21 @@ function saveQuiz() {
         total: currentQuiz.length
     };
 
-    save(() => run(db.from("quizzes").insert(quiz)));
+    const note = quizNote;
+
+    quizSaving = save(async () => {
+        await note?.saving;
+
+        // Each question remembers its PDF, so its topic can be practised later
+        quiz.questions = quiz.questions.map(question =>
+            ({ ...question, note: question.note ?? note?.id ?? null }));
+        await run(db.from("quizzes").insert(quiz));
+
+        quizTopics = [...new Set([
+            ...quizTopics,
+            ...quiz.questions.map(question => question.topic).filter(Boolean)
+        ])];
+    });
 }
 
 // The plan on screen lives in localStorage. Its id is there only once the
@@ -378,6 +394,9 @@ async function restoreWork() {
     }
     if (isSame() && plans[0] && !generatePlanBtn.disabled) {
         tasks.push(openPlan(plans[0].id));
+    }
+    if (isSame()) {
+        tasks.push(readQuizzes().catch(error => console.error("Read quizzes error:", error)));
     }
     await Promise.all(tasks);
 }
@@ -710,6 +729,7 @@ accountGoogle.addEventListener("click", async () => {
                 usesNotes: Boolean(message.note) && message.note === currentNote
             })),
             quiz: quizFinished ? currentQuiz : [],
+            quizUsesNotes: Boolean(quizNote) && quizNote === currentNote,
             answers: userAnswers
         };
 
@@ -746,7 +766,7 @@ function bringBackWork() {
     }
     sessionStorage.removeItem("studymate_away");
 
-    const { messages: chat, quiz, answers, notes } = JSON.parse(away);
+    const { messages: chat, quiz, quizUsesNotes, answers, notes } = JSON.parse(away);
 
     if (notes) {
         showSavedNotes({ id: null, name: notes.name }, notes.pages, unpackVectors(notes.vectors));
@@ -759,7 +779,7 @@ function bringBackWork() {
         })));
     }
     if (quiz.length > 0) {
-        showSavedQuiz(quiz, answers);
+        showSavedQuiz(quiz, answers, quizUsesNotes ? currentNote : null);
     }
     setWorkspaceOpen(true);
 }
@@ -769,7 +789,7 @@ accountForgot.addEventListener("click", () => setAccountMode("forgot"));
 document.getElementById("accountClose").addEventListener("click", () => accountDialog.close());
 
 document.getElementById("logOutBtn").addEventListener("click", async () => {
-    await Promise.all([planQueue, currentNote?.saving, savedChats.get(conversation)?.queue]);
+    await Promise.all([planQueue, quizSaving, currentNote?.saving, savedChats.get(conversation)?.queue]);
 
     if (saveStatus.textContent && !confirm("Some of your work isn’t saved yet and will be lost. Log out anyway?")) {
         return;
@@ -823,7 +843,11 @@ if (db) {
             if (!account && (before || localStorage.getItem("studymate_plan_id"))) {
                 forgetWork();
             } else if (account && account.id !== before?.id) {
-                save(restoreWork);
+                save(restoreWork).then(() => {
+                    if (!progressPage.hidden) {
+                        showProgress();
+                    }
+                });
             }
         });
     });

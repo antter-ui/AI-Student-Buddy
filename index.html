@@ -107,6 +107,7 @@
                 <button type="button" id="notesNav" class="tab red">Notes</button>
                 <button type="button" id="quizNav" class="tab sun">Quiz</button>
                 <button type="button" id="plannerNav" class="tab pink">Plan</button>
+                <button type="button" id="progressNav" class="tab mint">Progress</button>
             </nav>
 
             <div class="bar-end">
@@ -243,6 +244,9 @@
                 </div>
             </section>
 
+            <!-- PROGRESS: progress.js draws the scores and topics here -->
+            <section id="progressPage" class="panel mint" aria-label="Progress" hidden></section>
+
         </main>
     </div>
 
@@ -305,6 +309,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script>
     <script src="script.js"></script>
     <script src="account.js"></script>
+    <script src="progress.js"></script>
 
 </body>
 
