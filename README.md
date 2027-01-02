@@ -1,348 +1,164 @@
-# StudyMate AI
+# StudyMate
 
-> An AI-powered academic assistant that helps engineering students understand study material, generate practice quizzes, and create personalized study plans.
+**An AI study buddy for engineering students.** Add a lecture PDF, ask questions about it, and see which page each answer came from. Then quiz yourself, find your weak topics, and plan the days before the exam.
 
-StudyMate AI combines conversational AI, browser-based PDF processing, semantic retrieval, and personalized planning in a student-focused study platform. It is a web application built with HTML, CSS, and JavaScript, with serverless routes that provide AI capabilities through OpenRouter.
+**[Try it live](https://ai-student-buddy.vercel.app)** (no account needed)
 
-## Overview
+![StudyMate front page](screenshots/home.png)
 
-StudyMate AI helps students ask academic questions, upload and search their notes, receive document-grounded answers, generate quizzes, and organize exam preparation. The application is designed to support subjects such as data structures, algorithms, programming, computer science, and other engineering courses.
+## What it does
 
-## Features
-
-| Feature | Description |
+| | |
 |---|---|
-| AI Study Assistant | Ask academic questions and receive formatted Markdown responses with conversation context. |
-| PDF Study Notes | Upload PDF notes, extract text page by page, and retain source-page information. |
-| Retrieval-Augmented Generation | Retrieve relevant sections from uploaded notes before generating an answer. |
-| Hybrid Search | Combine semantic similarity with keyword relevance to improve retrieval quality. |
-| Source References | View the PDF pages used to support a generated answer. |
-| Quiz Generator | Generate five-question multiple-choice quizzes from uploaded study material. |
-| Quiz Scoring | Calculate scores and percentages after quiz submission, with retry support. |
-| Study Planner | Generate day-by-day revision schedules from exam dates, topics, priorities, and available study hours. |
-| Progress Tracking | Track topic completion and overall study-plan progress. |
-| Progress | See quiz scores over time and the topics that need practice, with a new quiz on any topic in one click. |
-| Accounts and Saved Work | Sign in to keep PDFs, chats, quiz results, and plans, and open them on any device. |
-| Theme Support | Switch between dark and light themes. |
-| Responsive Interface | Use the dashboard on desktop, laptop, tablet, and mobile screens. |
+| **Ask** | Answers questions from your PDF, with buttons that open the pages it used. It says so when something isn't in your notes. |
+| **Notes** | Reads a PDF in the browser, shows it page by page, and summarizes it. |
+| **Quiz** | Writes five multiple-choice questions from your notes, then explains each answer. |
+| **Progress** | Charts your quiz scores and ranks your topics, weakest first. One click writes a new quiz on any topic. |
+| **Plan** | Turns an exam date and a list of topics into a day-by-day plan you can tick off. |
+| **Accounts** | Log in with Google or email to keep PDFs, chats, quizzes and plans on any device. |
 
-## Technology Stack
+It works on phones and has a dark mode.
 
-| Technology | Purpose |
-|---|---|
-| HTML5 | Application structure and accessible page content |
-| CSS3 | Responsive layout, themes, animations, and dashboard styling |
-| JavaScript | Application logic, API communication, retrieval, quizzes, and planning |
-| PDF.js | Client-side PDF text extraction [1] |
-| Marked.js | Markdown rendering in the chat interface [2] |
-| OpenRouter | AI API gateway [3] |
-| GPT-OSS-20B | Chat, quiz, and study-plan generation |
-| `text-embedding-3-small` | Semantic embedding generation |
-| Supabase | Accounts and Postgres database with Row Level Security |
-| Git and GitHub | Version control and repository hosting |
-| Vercel | Static frontend deployment [4] |
+### Ask: every answer shows its pages
 
-## Architecture
+![A question about Dijkstra, with page buttons under the answer](screenshots/ask.png)
 
-StudyMate AI is organized as a browser-based frontend. The HTML interface presents the dashboard, CSS controls presentation and responsiveness, and JavaScript coordinates document processing, retrieval, AI requests, quizzes, planning, and progress tracking.
+### Quiz
+
+![A multiple-choice question](screenshots/quiz.png)
+
+### Progress
+
+![Quiz scores over time and topics ranked by weakness](screenshots/progress.png)
+
+*The progress screenshot uses sample data.*
+
+## How it works
 
 ```mermaid
-flowchart TD
-    U[Student] --> F[Browser Frontend]
-    F --> H[HTML Interface]
-    F --> C[CSS Themes and Responsive UI]
-    F --> J[JavaScript Application Logic]
-    J --> P[PDF.js]
-    J --> M[Marked.js]
-    J --> O[OpenRouter API]
-    O --> A[Chat and Generation Model]
-    O --> E[Embedding Model]
-    J --> R[Local Session Retrieval Store]
+flowchart LR
+    subgraph Browser
+        UI[HTML, CSS, JavaScript]
+        PDF[PDF.js]
+        RAG[Search over the notes]
+    end
+    subgraph Vercel
+        API["/api/chat and /api/embeddings"]
+    end
+    subgraph Supabase
+        AUTH[Login]
+        DB[(Postgres with Row Level Security)]
+    end
+    PDF --> RAG --> UI
+    UI --> API --> OR[OpenRouter]
+    API -->|counts daily use| DB
+    UI --> AUTH
+    UI -->|own rows only| DB
 ```
 
-## Retrieval-Augmented Generation (RAG)
+| Part | Built with |
+|---|---|
+| Frontend | HTML, CSS and JavaScript, with no framework and no build step |
+| Server | Two Vercel serverless functions |
+| AI | `openai/gpt-oss-20b` for answers and `openai/text-embedding-3-small` for search, through OpenRouter |
+| Database and login | Supabase (Postgres) |
+| Libraries | PDF.js, Marked, KaTeX |
 
-When study notes are uploaded, the application extracts text from each PDF page, divides the text into smaller overlapping chunks, generates an embedding for each chunk, and stores the resulting data for the active browser session.
+### Finding the right pages (RAG)
 
-When a student asks a question, the question is embedded and compared with the stored chunk embeddings using cosine similarity. Keyword relevance is also calculated so that exact technical terms receive additional weight. The highest-ranking chunks are supplied to the AI model as context, allowing the answer to remain grounded in the uploaded notes.
+1. PDF.js extracts the text of each page in the browser.
+2. Each page is split into parts of 300 words that overlap by 50. Every part keeps its page number.
+3. Each part is turned into an embedding, a list of numbers that stands for its meaning.
+4. A question is compared with every part: `score = 0.8 × meaning + 0.2 × keywords`. The keyword share helps with exact technical terms.
+5. The best four parts go to the AI along with the recent chat. The page buttons show only the pages that the answer cites.
 
-The hybrid score is calculated as follows:
+If the embedding service is down, search carries on with keywords alone.
+
+### Design decisions
+
+- **Row Level Security protects student data.** The browser talks to the database directly, so the rules live in Postgres: each student can only reach their own rows. Visitors who aren't logged in can reach nothing.
+- **The AI key never reaches the browser.** The server also fixes the model and the answer length, so nobody can use the site to run something more expensive.
+- **Daily limits hold under load.** Counting happens in a single database function, so requests sent at the same moment can't slip past. Failed requests are given back.
+- **Saved search data is about 14 times smaller.** Each number in an embedding is stored as one byte. In a small check with real embeddings, the top results stayed the same.
+- **Progress measures learning, not memory.** Quizzes show the answers at the end, so only the first try counts. A topic is judged on its last 10 answers, so practice shows up quickly.
+
+## Run it yourself
+
+You need Node.js 18 or newer and an [OpenRouter](https://openrouter.ai/keys) API key.
+
+```bash
+git clone https://github.com/antter-ui/AI-Student-Buddy.git
+```
+
+```bash
+cd AI-Student-Buddy
+```
+
+Create a file called `.env` in that folder. Git ignores it:
 
 ```text
-Hybrid Score = 0.8 × Semantic Similarity + 0.2 × Keyword Score
+OPENROUTER_API_KEY=your_key_here
 ```
 
-The retrieval process returns the top four relevant chunks by default. Each chunk retains its originating page number so that the interface can display source-page references alongside the response.
+Start the server, then open http://localhost:4173:
 
-### RAG Workflow
-
-```mermaid
-flowchart TD
-    A[Upload PDF] --> B[Extract text with PDF.js]
-    B --> C[Store text by page]
-    C --> D[Create overlapping chunks]
-    D --> E[Generate embeddings]
-    E --> F[Store chunks and embeddings for the session]
-    Q[Student question] --> G[Generate question embedding]
-    F --> H[Semantic search]
-    G --> H
-    H --> I[Keyword matching]
-    I --> J[Hybrid ranking]
-    J --> K[Select top relevant chunks]
-    K --> L[Send context and conversation to AI model]
-    L --> N[Generate grounded answer]
-    N --> S[Display source pages]
+```bash
+node serve.js
 ```
 
-A stored chunk follows this general shape:
+### Use your own database
 
-```javascript
-{
-  text: "Relevant extracted text...",
-  page: 8,
-  embedding: [/* vector values */]
-}
-```
+Until you change this, accounts go to the live site's Supabase project.
 
-## AI Chat Flow
+1. Create a [Supabase](https://supabase.com/) project.
+2. In its SQL Editor, run `supabase/schema.sql`, then `supabase/notes.sql`.
+3. Under **Authentication > URL Configuration**, set the Site URL and add every address the app runs on to the Redirect URLs.
+4. Put your Project URL and publishable key at the top of `account.js`. Both are public by design. Never put a secret key there.
 
-Without uploaded notes, the assistant sends the student's question and conversation context to the configured AI model. With uploaded notes, the application performs retrieval first and then sends the selected context together with the conversation history.
+Supabase's built-in email only reaches members of your Supabase team. For other students, turn on Google login or set up custom SMTP.
 
-```mermaid
-flowchart TD
-    A[Student question] --> B{Are study notes uploaded?}
-    B -->|No| C[Conversation context]
-    C --> D[OpenRouter API]
-    D --> E[AI response]
-    B -->|Yes| F[Question embedding]
-    F --> G[Semantic and keyword search]
-    G --> H[Hybrid ranking]
-    H --> I[Relevant PDF chunks]
-    I --> J[Context plus conversation]
-    J --> D
-    E --> K[Render Markdown response]
-    K --> L[Show source-page references when available]
-```
+### Deploy to Vercel
 
-## Quiz Generation
+Import the repository with the **Other** preset and leave the build settings empty. Add these under **Settings > Environment Variables**, then redeploy:
 
-The quiz feature uses uploaded study material to generate five multiple-choice questions. Each question contains four answer choices and a correct answer. After submission, the application calculates the student's score and percentage and allows the quiz to be attempted again.
+| Variable | What it does |
+|---|---|
+| `OPENROUTER_API_KEY` | Required. Runs the AI features. |
+| `SUPABASE_SECRET_KEY` | Optional. Turns on daily limits. Run `supabase/limits.sql` first. |
 
-```mermaid
-flowchart TD
-    A[Upload study notes] --> B[Extract PDF text]
-    B --> C[Send study material to AI]
-    C --> D[Generate five MCQs]
-    D --> E[Student selects answers]
-    E --> F[Submit quiz]
-    F --> G[Calculate score and percentage]
-    G --> H[Display result]
-```
+Logged-in students get 50 AI requests a day and guests get 10. Change the numbers at the top of `api/_limits.js`. Every AI response has an `X-StudyMate-Limit` header: the requests left, `-1` at the limit, `off` without the key, or `error` if Supabase could not be reached.
 
-## Study Planner
-
-Students can create a personalized revision plan by entering a subject or course, examination date, topics, available study hours per day, and priority information. The AI converts these inputs into a practical day-by-day schedule, while the interface provides topic-level and overall completion tracking.
-
-```mermaid
-flowchart TD
-    A[Enter exam information] --> B[Subject, date, topics, hours, priority]
-    B --> C[Generate AI study plan]
-    C --> D[Create day-by-day schedule]
-    D --> E[Track topic progress]
-    E --> F[Calculate overall completion]
-```
-
-## Project Structure
+## Project structure
 
 ```text
-StudyMate-AI/
-├── index.html       # Main application interface
-├── style.css        # Themes, layout, responsive styling, and animations
-├── script.js        # Chat, PDF processing, RAG, quizzes, planning, and progress logic
-├── account.js       # Login and saved chats, quizzes, and plans (Supabase)
-├── progress.js      # Quiz scores over time and weak topics
-├── supabase/        # Database tables and privacy rules
-├── api/             # Serverless routes that call OpenRouter
-├── serve.js         # Local server, including the API routes
-├── vercel.json      # Function time limit
-├── README.md        # Project documentation
-├── .gitignore       # Ignored files and secrets
-└── favicon.ico      # Browser tab icon
+├── index.html       The page
+├── style.css        Design, light and dark themes, phone layouts
+├── script.js        Chat, PDF reading and search, quizzes, plans
+├── account.js       Login and saved work
+├── progress.js      Quiz scores and weak topics
+├── privacy.html     Privacy policy
+├── api/             Server routes and daily limits
+├── supabase/        Database tables and privacy rules
+├── screenshots/     Images for this page
+└── serve.js         Local server
 ```
 
-### File Responsibilities
+## Privacy
 
-`index.html` contains the dashboard interface, including navigation, the AI assistant, study notes, quiz area, study planner, and progress tracker.
+PDFs are opened in the browser, and the file itself is never uploaded. Its text is sent to the AI provider to answer questions, and is saved only for students who are logged in. The [privacy policy](https://ai-student-buddy.vercel.app/privacy.html) has the details.
 
-`style.css` defines the visual system, including dark and light themes, responsive layouts, cards, buttons, navigation, chat components, quiz components, planner components, loading states, and animations.
+## Known limits
 
-`script.js` contains the main application behavior: AI communication, conversation management, PDF processing, chunking, embedding generation, semantic retrieval, hybrid ranking, source references, quiz generation, scoring, study-plan generation, and progress tracking.
-
-The files in `api/` call OpenRouter with the key from the server environment, so it never reaches the browser.
-
-## Getting Started
-
-### Prerequisites
-
-You need a modern web browser, Git, Node.js 18 or newer, and an OpenRouter API key.
-
-### Installation
-
-1. Clone the repository:
-
-   ```bash
-   git clone YOUR_GITHUB_REPOSITORY_URL
-   cd StudyMate-AI
-   ```
-
-2. Create a `.env` file in the project root. Git ignores it:
-
-   ```text
-   OPENROUTER_API_KEY=your_key_here
-   ```
-
-3. Start the local server, then open http://localhost:4173:
-
-   ```bash
-   node serve.js
-   ```
-
-## API Configuration
-
-The application uses OpenRouter for AI requests. The configured model is responsible for chat, quiz, and study-plan generation, while the embedding model is used for semantic retrieval.
-
-The key stays on the server. The browser calls `/api/chat` and `/api/embeddings`, and those routes add the key, choose the model and limit the size of each request.
-
-## Accounts and Database
-
-Accounts and saved work use [Supabase](https://supabase.com/). To use your own project:
-
-1. Run `supabase/schema.sql`, then `supabase/notes.sql`, in the Supabase SQL Editor. Row Level Security limits each student to their own rows.
-2. Under **Authentication > URL Configuration**, set the Site URL and add every address the app runs on to the Redirect URLs.
-3. Put your Project URL and publishable key at the top of `account.js`. Both are public by design. Never put a secret key there.
-
-Supabase's built-in email only reaches members of your Supabase team. Set up custom SMTP before other students sign up.
-
-### Daily Limits
-
-Each day a student who is logged in gets 50 AI requests and a guest gets 10. Change the numbers at the top of `api/_limits.js`. To switch limits on:
-
-1. Run `supabase/limits.sql` in the Supabase SQL Editor.
-2. Add your Supabase secret key (`sb_secret_...`) in Vercel as `SUPABASE_SECRET_KEY`, mark it sensitive, and redeploy.
-
-Without that key the app runs with no limits. API responses carry an `X-StudyMate-Limit` header: the requests left, `-1` at the limit, `off` without the key, or `error` if Supabase could not be reached.
-
-## Deployment with Vercel
-
-StudyMate AI runs on Vercel as a static page with two serverless functions in `api/`.
-
-| Vercel setting | Value |
-|---|---|
-| Framework preset | Other |
-| Build command | Leave empty |
-| Output directory | Leave empty |
-| Install command | Leave empty |
-
-Add `OPENROUTER_API_KEY` under **Settings > Environment Variables**, for both Production and Preview, then redeploy.
-
-## Privacy and Data Handling
-
-PDF files are processed in the browser using PDF.js. The application extracts text from uploaded documents and uses relevant retrieved content for AI processing. The basic workflow does not require permanent server-side PDF storage, and embeddings are retained only for the active browser session. For signed-in students, the text of PDFs, chats, quiz results, and plans are stored in Supabase. The PDF file itself is never stored.
-
-Users should avoid uploading confidential, personal, or sensitive documents to an AI-enabled application unless the application's data-handling and provider policies have been reviewed.
-
-## Error Handling
-
-The application is designed to handle common failure cases, including empty chat messages, invalid PDF files, PDF extraction failures, failed API requests, missing AI responses, incomplete planner fields, and invalid quiz data.
-
-A typical API request should validate the response before attempting to use the returned data:
-
-```javascript
-if (!response.ok) {
-  throw new Error(
-    data.error?.message || "API request failed"
-  );
-}
-```
-
-## Current Limitations
-
-PDF processing is limited to text that PDF.js can extract, so scanned or image-only PDFs may require OCR. For guests, notes and embeddings last only for the browser session. Large PDFs may require optimization, and AI output depends on the availability and behavior of the selected model and API provider.
-
-## Future Improvements
-
-Potential improvements include rate limiting, cloud storage for notes, a persistent vector database, a more advanced retrieval pipeline, OCR support for scanned PDFs, voice interaction, detailed learning analytics, gamification, multiple PDF collections, saved answers and bookmarks, calendar integration, study reminders, Progressive Web App support, and collaborative study rooms.
-
-## Screenshots
-
-Add screenshots of the completed application to a `screenshots/` directory and update the paths below:
-
-| Area | Image |
-|---|---|
-| AI Assistant | `![AI Assistant](screenshots/chat.png)` |
-| Study Notes | `![Study Notes](screenshots/notes.png)` |
-| Quiz Arena | `![Quiz Arena](screenshots/quiz.png)` |
-| Study Planner | `![Study Planner](screenshots/planner.png)` |
-
-## Example Use Case
-
-A student preparing for a Data Structures examination can upload lecture notes, allow StudyMate AI to extract and index the material, and ask a question such as “What is the difference between BFS and DFS?” The system retrieves the most relevant sections, generates a context-aware answer, and provides source-page references. The student can then generate a five-question quiz and create a personalized revision plan using the examination date, topics, priorities, and available study hours.
-
-## Project Highlights
-
-This project demonstrates practical use of artificial intelligence, large language models, Retrieval-Augmented Generation, vector embeddings, semantic search, hybrid information retrieval, PDF processing, prompt engineering, frontend development, API integration, interactive UI design, study analytics, and personalized AI applications.
-
-The main concepts demonstrated are:
-
-```text
-Large Language Models
-├── Prompt engineering
-├── Conversation memory
-└── Context injection
-
-Retrieval-Augmented Generation
-├── Document processing
-├── Text chunking
-├── Embeddings
-├── Similarity search
-└── Context retrieval
-
-AI Applications
-├── Question answering
-├── Quiz generation
-└── Personalized planning
-```
-
-## Project Status
-
-**Status: Completed**
-
-StudyMate AI is a completed AI-powered academic assistant demonstrating an end-to-end implementation of document-grounded question answering, interactive quizzes, and personalized study planning.
+- Scanned PDFs have no text to read, so they don't work yet.
+- The AI can be wrong. Check important answers against the page it links to.
+- Guests lose their chat and PDF when they refresh.
+- Guests are counted by internet connection, so a shared network shares one daily limit.
 
 ## Author
 
-**Vedant Singh**  
-Engineering Student | AI and Software Development Enthusiast
-
-## Acknowledgements
-
-- [OpenRouter](https://openrouter.ai/) for AI API access.
-- [PDF.js](https://mozilla.github.io/pdf.js/) for client-side PDF processing.
-- [Marked](https://marked.js.org/) for Markdown rendering.
-- [Vercel](https://vercel.com/) for deployment.
-- [GitHub](https://github.com/) for version control and project hosting.
+**Vedant Singh**
+Engineering student, interested in AI and software development
 
 ## License
 
-This project is intended for educational and portfolio purposes. Add an appropriate open-source license, such as the MIT License, before distributing the project publicly.
-
-## References
-
-[1]: https://mozilla.github.io/pdf.js/ "PDF.js documentation"
-[2]: https://marked.js.org/ "Marked documentation"
-[3]: https://openrouter.ai/docs "OpenRouter documentation"
-[4]: https://vercel.com/docs "Vercel documentation"
-
----
-
-Built as a practical demonstration of AI-assisted learning and document-grounded study workflows.
+Made for learning and as a portfolio project. It has no open-source license yet.

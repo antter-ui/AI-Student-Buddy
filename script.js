@@ -533,8 +533,16 @@ function typeMessage(element, text, sourcePages = [], note = null) {
 
     const finish = () => renderAnswer(element, text, sourcePages, note);
 
+    // Keep following the answer only while the reader is at the bottom
+    const isAtBottom = () =>
+        messages.scrollHeight - messages.scrollTop - messages.clientHeight < 80;
+
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const following = isAtBottom();
         finish();
+        if (following) {
+            messages.scrollTop = messages.scrollHeight;
+        }
         return;
     }
 
@@ -546,9 +554,7 @@ function typeMessage(element, text, sourcePages = [], note = null) {
 
         length += charsPerTick;
 
-        // Keep following the answer only while the reader is at the bottom
-        const following =
-            messages.scrollHeight - messages.scrollTop - messages.clientHeight < 80;
+        const following = isAtBottom();
 
         if (length >= text.length) {
             clearInterval(interval);
